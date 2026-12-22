@@ -1,48 +1,5 @@
 import type { ColumnDef } from './log'
 
-export interface CotfServerConfig {
-  ueCmdBinary: string
-  projectPath: string
-  abslogDir: string
-  fixedArgs: string
-}
-
-export const DEFAULT_COTF_SERVER_CONFIG: CotfServerConfig = {
-  ueCmdBinary: 'D:\\workspace\\client_dev\\UnrealEngine\\Engine\\Binaries\\Win64\\UnrealEditor-Cmd.exe',
-  projectPath: 'D:\\workspace\\client_dev\\boom\\client5\\tankshooter.uproject',
-  abslogDir: 'C:\\Users\\j_ma2\\AppData\\Local\\Temp\\D+workspace+client_dev+UnrealEngine\\Logs',
-  fixedArgs: '-run=cook -cookonthefly -unattended -CrashForUAT -AllowStdOutLogVerbosity -ddc=DerivedDataBackendGraph -unversioned -iterate',
-}
-
-export interface CotfClientConfig {
-  activity: string
-  project: string
-  filehostip: string
-  projects: string[]
-  filehostips: string[]
-}
-
-export const DEFAULT_COTF_CLIENT_PROJECT = '../../../tankshooter/tankshooter.uproject'
-export const DEFAULT_COTF_CLIENT_FILEHOSTIP = '127.0.0.1+10.183.74.12'
-
-export const DEFAULT_COTF_CLIENT_CONFIG: CotfClientConfig = {
-  activity: 'net.boomgame/com.epicgames.unreal.SplashActivity',
-  project: DEFAULT_COTF_CLIENT_PROJECT,
-  filehostip: DEFAULT_COTF_CLIENT_FILEHOSTIP,
-  projects: [DEFAULT_COTF_CLIENT_PROJECT],
-  filehostips: [DEFAULT_COTF_CLIENT_FILEHOSTIP],
-}
-
-export interface PullLogsConfig {
-  androidSavedPath: string
-  destinationDir: string
-}
-
-export const DEFAULT_PULL_LOGS_CONFIG: PullLogsConfig = {
-  androidSavedPath: '/sdcard/Android/data/net.boomgame/files/UnrealGame/tankshooter/tankshooter/Saved/',
-  destinationDir: './',
-}
-
 export interface AdvancedLaunchRow {
   id: string
   enabled: boolean
@@ -50,25 +7,12 @@ export interface AdvancedLaunchRow {
 }
 
 export interface AdvancedLaunchConfig {
-  activity: string
-  injectPath: string
   direct: AdvancedLaunchRow[]
   execCmds: AdvancedLaunchRow[]
   dpcvars: AdvancedLaunchRow[]
 }
 
-export const DEFAULT_ADVANCED_LAUNCH_ACTIVITY =
-  'net.boomgame/com.epicgames.unreal.SplashActivity'
-
-export const DEFAULT_ADVANCED_LAUNCH_INJECT_PATH =
-  '/sdcard/Android/data/net.boomgame/files/UnrealGame/tankshooter'
-
-export const DEFAULT_ADVANCED_LAUNCH_PROJECT =
-  '../../../tankshooter/tankshooter.uproject'
-
 export const DEFAULT_ADVANCED_LAUNCH_CONFIG: AdvancedLaunchConfig = {
-  activity: DEFAULT_ADVANCED_LAUNCH_ACTIVITY,
-  injectPath: DEFAULT_ADVANCED_LAUNCH_INJECT_PATH,
   direct: [
     { id: 'direct-opengl', enabled: false, value: '-opengl' },
   ],
@@ -98,42 +42,12 @@ export const DEFAULT_ADVANCED_LAUNCH_CONFIG: AdvancedLaunchConfig = {
     { id: 'dpcvars-pso-cache', enabled: false, value: 'r.ShaderPipelineCache.StartupMode=0,r.Vulkan.AllowPSOPrecaching=0,r.Vulkan.UseChunkedPSOCache=0' },
   ],
 }
-export interface GlobalSettings {
-  editorExe: string
-  editorCommandLineExe: string
-  projectPath: string
-}
-
-export const DEFAULT_GLOBAL_SETTINGS: GlobalSettings = {
-  editorExe: 'D:\\workspace\\client_dev\\UnrealEngine\\Engine\\Binaries\\Win64\\UnrealEditor.exe',
-  editorCommandLineExe: 'D:\\workspace\\client_dev\\UnrealEngine\\Engine\\Binaries\\Win64\\UnrealEditor-Cmd.exe',
-  projectPath: 'D:\\workspace\\client_dev\\boom\\client5\\tankshooter.uproject',
-}
-
-
-export interface PsoDumpConfig {
-  mode: 'pipeline-cache' | 'stable-key'
-  pipelineCacheFile: string
-  stableKeyFile: string
-}
-
-export const DEFAULT_PSO_DUMP_CONFIG: PsoDumpConfig = {
-  mode: 'pipeline-cache',
-  pipelineCacheFile: '',
-  stableKeyFile: '',
-}
 
 export interface AppConfig {
   columns: ColumnDef[]
   logLevels: Record<string, boolean>
-  launchActivity: string
   processFilter: boolean
   scrollLock: boolean
   launchParameters: string[]
   advancedLaunch: AdvancedLaunchConfig
-  cotfServer: CotfServerConfig
-  cotfClient: CotfClientConfig
-  pullLogs: PullLogsConfig
-  globalSettings: GlobalSettings
-  psoDump: PsoDumpConfig
 }

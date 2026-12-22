@@ -1,13 +1,6 @@
 import { useEffect } from 'react'
 import { useAppStore } from '../stores/app-store'
 import { useLogStore } from '../stores/log-store'
-import {
-  DEFAULT_ADVANCED_LAUNCH_ACTIVITY,
-  DEFAULT_COTF_CLIENT_CONFIG,
-  DEFAULT_COTF_SERVER_CONFIG,
-  DEFAULT_GLOBAL_SETTINGS,
-  DEFAULT_PULL_LOGS_CONFIG,
-} from '../types/config'
 import { DEFAULT_COLUMNS } from '../types/log'
 import { mergeAdvancedLaunchConfig } from '../services/advanced-launch'
 
@@ -57,56 +50,11 @@ export function useConfig() {
           setScrollLock(saved.scrollLock)
         }
 
-        if (saved.launchActivity !== undefined) {
-          setConfig({ launchActivity: saved.launchActivity })
-        }
-
         if (saved.launchParameters !== undefined) {
           setConfig({ launchParameters: saved.launchParameters })
         }
 
-        setConfig({
-          advancedLaunch: mergeAdvancedLaunchConfig(
-            saved.advancedLaunch,
-            saved.launchActivity || DEFAULT_ADVANCED_LAUNCH_ACTIVITY,
-          ),
-        })
-
-        if (saved.cotfServer !== undefined) {
-          setConfig({
-            cotfServer: {
-              ...DEFAULT_COTF_SERVER_CONFIG,
-              ...saved.cotfServer,
-            },
-          })
-        }
-
-        if (saved.cotfClient !== undefined) {
-          setConfig({
-            cotfClient: {
-              ...DEFAULT_COTF_CLIENT_CONFIG,
-              ...saved.cotfClient,
-            },
-          })
-        }
-
-        if (saved.pullLogs !== undefined) {
-          setConfig({
-            pullLogs: {
-              ...DEFAULT_PULL_LOGS_CONFIG,
-              ...saved.pullLogs,
-            },
-          })
-        }
-
-        if (saved.globalSettings !== undefined) {
-          setConfig({
-            globalSettings: {
-              ...DEFAULT_GLOBAL_SETTINGS,
-              ...saved.globalSettings,
-            },
-          })
-        }
+        setConfig({ advancedLaunch: mergeAdvancedLaunchConfig(saved.advancedLaunch) })
       } catch {
         // Use defaults
       }

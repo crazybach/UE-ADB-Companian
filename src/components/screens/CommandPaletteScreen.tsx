@@ -1,5 +1,6 @@
 import { useState, useCallback, useMemo } from 'react'
 import paletteData from '../../data/ue_command_palette.json'
+import ToolHeader from '../common/ToolHeader'
 import styles from './CommandPaletteScreen.module.css'
 
 interface PaletteCommand {
@@ -43,7 +44,7 @@ export default function CommandPaletteScreen() {
 
   return (
     <div className={styles.container}>
-      <div className={styles.header}>Command Palette</div>
+      <ToolHeader title="Command Palette" />
       <div className={styles.content}>
         {[...grouped.entries()].map(([category, cmds]) => (
           <div key={category} className={styles.category}>

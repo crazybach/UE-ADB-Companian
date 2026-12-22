@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "remote-auto-test": {
+      "command": "node",
+      "args": ["out/main/cli.js", "mcp"]
+    }
+  }
+}

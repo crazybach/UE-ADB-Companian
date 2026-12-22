@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
+import ToolHeader from '../common/ToolHeader'
 import styles from './TextureMemoryScreen.module.css'
 
 type SortKey = keyof Pick<
@@ -175,7 +176,7 @@ export default function TextureMemoryScreen() {
 
   return (
     <div className={styles.container}>
-      <header className={styles.header}>Texture Memory Usage</header>
+      <ToolHeader title="Texture Memory Usage" />
 
       <div className={styles.actionBar}>
         <input className={styles.path} value={filePath} readOnly placeholder="No memreport loaded" />

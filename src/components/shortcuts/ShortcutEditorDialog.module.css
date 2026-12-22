@@ -56,7 +56,7 @@
 .metadata input {
   width: 100%;
   height: var(--input-height);
-  border-radius: 3px;
+  border-radius: var(--radius);
 }
 
 .descriptionField {
@@ -71,7 +71,7 @@
 .descriptionField input {
   width: 100%;
   height: var(--input-height);
-  border-radius: 3px;
+  border-radius: var(--radius);
 }
 
 .switchOptions {
@@ -129,7 +129,7 @@
 .tableWrap input {
   width: 100%;
   height: var(--input-height);
-  border-radius: 3px;
+  border-radius: var(--radius);
 }
 
 .indexColumn { width: 44px; }
@@ -151,7 +151,7 @@
 .primaryButton {
   height: var(--input-height);
   padding: 3px 16px;
-  border-radius: 3px;
+  border-radius: var(--radius);
 }
 
 .addButton,

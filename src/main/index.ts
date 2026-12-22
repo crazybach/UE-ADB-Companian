@@ -1,13 +1,38 @@
-import { app, BrowserWindow, dialog, ipcMain, net, shell, type OpenDialogOptions } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, net, shell, type OpenDialogOptions } from 'electron'
 import { execFile } from 'child_process'
-import { randomUUID } from 'crypto'
 import path from 'path'
 import fs from 'fs'
+import {
+  deleteProfile,
+  detectWorkspace,
+  getConfigPath,
+  loadProfileState,
+  readConfig,
+  resolveProfile,
+  saveProfile,
+  setActiveProfile,
+  updateConfig,
+} from '../core/config-store'
+import {
+  captureMemreport,
+  createPullDestination,
+  pullFolder,
+  pushCommandLineFile,
+  resolveCommandLinePath,
+  writeCommandLineFile,
+  writeCotfLauncher,
+  type CotfServerOptions,
+} from '../core/operations'
+import { formatTimestampForFilename, getBundledScriptsDir, getCliPath, getSkillDir } from '../core/paths'
+import { deleteSchedule, ensureRunner, listSchedules, readHistory, saveSchedule } from '../core/scheduler'
+import { deleteCommandShortcut, listCommandShortcuts, saveCommandShortcut } from '../core/shortcuts'
+import type { EnvProfile, ProfilePicker } from '../types/profile'
+import type { ScheduleSaveInput } from '../types/schedule'
+import { isToolWindowKey, TOOL_WINDOWS, type ToolWindowKey } from '../types/tool-windows'
 import { AdbManager } from './services/adb-manager'
 import { DeviceMonitor, type DeviceInfo } from './services/device-monitor'
 import { parseAutoTestCsv, type AutoTestRow } from '../services/auto-test'
 import { parsePsoDumpCsv, parsePsoDumpLog, serializePsoDumpCsv, translatePipelineCsv, type PsoDumpMode, type PsoDumpReport } from '../services/pso-dump'
-import { DEFAULT_GLOBAL_SETTINGS } from '../types/config'
 import { parseTextureMemoryReport, type TextureMemoryReport } from '../services/texture-memory'
 import {
   OBJECT_MEMORY_DEFINITIONS,
@@ -15,29 +40,10 @@ import {
   type ObjectMemoryKind,
   type ObjectMemoryReport,
 } from '../services/object-memory'
-import type {
-  CommandShortcut,
-  CommandShortcutSaveInput,
-  CommandShortcutStep,
-} from '../types/command-shortcut'
+import type { CommandShortcutSaveInput } from '../types/command-shortcut'
 
 let mainWindow: BrowserWindow | null = null
-let captureWindow: BrowserWindow | null = null
-let paletteWindow: BrowserWindow | null = null
-let previewWindow: BrowserWindow | null = null
-let cotfServerWindow: BrowserWindow | null = null
-let cotfClientWindow: BrowserWindow | null = null
-let pullLogsWindow: BrowserWindow | null = null
-let autoTestWindow: BrowserWindow | null = null
-let textureMemoryWindow: BrowserWindow | null = null
-let staticMeshMemoryWindow: BrowserWindow | null = null
-let skeletalMeshMemoryWindow: BrowserWindow | null = null
-let staticMeshComponentMemoryWindow: BrowserWindow | null = null
-let settingsWindow: BrowserWindow | null = null
-let psoDumpWindow: BrowserWindow | null = null
-let remoteCommandWindow: BrowserWindow | null = null
-let niagaraDebuggerWindow: BrowserWindow | null = null
-let commandPalette2Window: BrowserWindow | null = null
+const toolWindows = new Map<ToolWindowKey, BrowserWindow>()
 
 let adbManager: AdbManager
 let deviceMonitor: DeviceMonitor
@@ -47,13 +53,6 @@ let connectionStatus: ConnectionState = 'disconnected'
 let connectedDevice: string | null = null
 let availableDevices: DeviceInfo[] = []
 let preferredDevice: string | null = null
-
-interface CotfServerConfig {
-  ueCmdBinary: string
-  projectPath: string
-  abslogDir: string
-  fixedArgs: string
-}
 
 interface CotfLaunchResult {
   success: boolean
@@ -120,7 +119,6 @@ interface ObjectMemoryResult {
   report?: ObjectMemoryReport
   error?: string
 }
-type SettingsFileKind = 'editor-exe' | 'editor-command-line-exe' | 'project'
 
 const isDev = process.env.NODE_ENV === 'development'
 
@@ -143,209 +141,9 @@ function getDataPath(): string {
   return path.join(__dirname, '..', '..', 'src', 'data')
 }
 
-function getConfigPath(): string {
-  const configDir = path.join(app.getPath('home'), '.ue_console_adb')
-  return path.join(configDir, 'app_config.json')
-}
-
 function readPreferredDevice(): string | null {
-  try {
-    const config = JSON.parse(fs.readFileSync(getConfigPath(), 'utf8')) as { selectedDevice?: unknown }
-    return typeof config.selectedDevice === 'string' && config.selectedDevice.trim()
-      ? config.selectedDevice.trim()
-      : null
-  } catch {
-    return null
-  }
-}
-
-function savePreferredDevice(serial: string): void {
-  const configPath = getConfigPath()
-  fs.mkdirSync(path.dirname(configPath), { recursive: true })
-  let existing: Record<string, unknown> = {}
-  try {
-    existing = JSON.parse(fs.readFileSync(configPath, 'utf8')) as Record<string, unknown>
-  } catch {
-    // Create a new config when no readable config exists.
-  }
-  fs.writeFileSync(configPath, JSON.stringify({ ...existing, selectedDevice: serial }, null, 2))
-}
-
-// Legacy per-user location, kept for migration and as a fallback when the
-// app folder is read-only.
-function getLegacyShortcutsPath(): string {
-  return path.join(path.dirname(getConfigPath()), 'shortcuts')
-}
-
-function getShortcutsPath(): string {
-  // Shortcuts live under the app root (`config/shortcuts`) so the Command
-  // Palette 2 button configs travel with the app folder and can be shared
-  // with others by copying the folder or committing it to git.
-  const appRoot = app.isPackaged ? path.dirname(app.getPath('exe')) : app.getAppPath()
-  const configDir = path.join(appRoot, 'config')
-  try {
-    fs.mkdirSync(configDir, { recursive: true })
-    fs.accessSync(configDir, fs.constants.W_OK)
-    return path.join(configDir, 'shortcuts')
-  } catch {
-    // Read-only app folder (e.g. installed under Program Files).
-    return getLegacyShortcutsPath()
-  }
-}
-
-function migrateLegacyShortcuts(shortcutsDir: string): void {
-  const legacyDir = getLegacyShortcutsPath()
-  if (shortcutsDir === legacyDir || !fs.existsSync(legacyDir)) return
-  const hasShortcuts = fs.existsSync(shortcutsDir)
-    && fs.readdirSync(shortcutsDir).some((name) => name.endsWith('.json'))
-  if (hasShortcuts) return
-  // First run with the shared location: carry over the user's existing
-  // palette buttons (and seed markers) from the legacy home folder.
-  fs.mkdirSync(shortcutsDir, { recursive: true })
-  for (const entry of fs.readdirSync(legacyDir, { withFileTypes: true })) {
-    if (!entry.isFile()) continue
-    const destination = path.join(shortcutsDir, entry.name)
-    if (!fs.existsSync(destination)) {
-      fs.copyFileSync(path.join(legacyDir, entry.name), destination)
-    }
-  }
-}
-
-function seedBundledCommandShortcuts(shortcutsDir: string): void {
-  const markerPath = path.join(shortcutsDir, '.palette-v1-imported')
-  if (fs.existsSync(markerPath)) return
-
-  const bundledDir = path.join(getDataPath(), 'shortcuts')
-  if (!fs.existsSync(bundledDir)) return
-
-  for (const entry of fs.readdirSync(bundledDir, { withFileTypes: true })) {
-    if (!entry.isFile() || path.extname(entry.name).toLowerCase() !== '.json') continue
-    const destination = path.join(shortcutsDir, entry.name)
-    if (!fs.existsSync(destination)) {
-      fs.copyFileSync(path.join(bundledDir, entry.name), destination)
-    }
-  }
-  fs.writeFileSync(markerPath, new Date().toISOString(), 'utf-8')
-}
-
-function migratePaletteStateSwitches(shortcutsDir: string): void {
-  const markerPath = path.join(shortcutsDir, '.palette-v2-state-switches')
-  if (fs.existsSync(markerPath)) return
-
-  const bundledDir = path.join(getDataPath(), 'shortcuts')
-  if (!fs.existsSync(bundledDir)) return
-
-  for (const entry of fs.readdirSync(bundledDir, { withFileTypes: true })) {
-    if (!entry.isFile() || path.extname(entry.name).toLowerCase() !== '.json') continue
-    const destination = path.join(shortcutsDir, entry.name)
-    if (!fs.existsSync(destination)) continue
-    try {
-      const existing = JSON.parse(fs.readFileSync(destination, 'utf-8')) as Record<string, unknown>
-      if (typeof existing.stateSwitch !== 'boolean') existing.stateSwitch = true
-      if (typeof existing.defaultState !== 'boolean') existing.defaultState = true
-      fs.writeFileSync(destination, JSON.stringify(existing, null, 2), 'utf-8')
-    } catch {
-      // Invalid files are handled by the normal shortcut loader.
-    }
-  }
-  fs.writeFileSync(markerPath, new Date().toISOString(), 'utf-8')
-}
-
-function seedCurrentCommandShortcuts(shortcutsDir: string): void {
-  const markerPath = path.join(shortcutsDir, '.palette-v3-current-defaults')
-  if (fs.existsSync(markerPath)) return
-
-  const bundledDir = path.join(getDataPath(), 'shortcuts')
-  const currentDefaults = [
-    '171322f0-1b76-4024-aa31-452f4907ff2b.json',
-    '88dc847d-b3f7-4ab2-b879-1311fd4be405.json',
-    '8c542ba1-a565-47a0-b1e2-4798c406dfff.json',
-  ]
-  if (!fs.existsSync(bundledDir)) return
-
-  for (const filename of currentDefaults) {
-    const source = path.join(bundledDir, filename)
-    const destination = path.join(shortcutsDir, filename)
-    if (fs.existsSync(source) && !fs.existsSync(destination)) {
-      fs.copyFileSync(source, destination)
-    }
-  }
-  fs.writeFileSync(markerPath, new Date().toISOString(), 'utf-8')
-}
-
-function normalizeShortcutStep(value: unknown): CommandShortcutStep | null {
-  if (!value || typeof value !== 'object') return null
-  const candidate = value as Record<string, unknown>
-  const command = typeof candidate.command === 'string' ? candidate.command.trim() : ''
-  if (!command) return null
-  const waitSeconds = typeof candidate.waitSeconds === 'number' && Number.isFinite(candidate.waitSeconds)
-    ? Math.max(0, candidate.waitSeconds)
-    : 0
-  return { command, waitSeconds }
-}
-
-function normalizeShortcut(value: unknown, expectedId?: string): CommandShortcut | null {
-  if (!value || typeof value !== 'object') return null
-  const candidate = value as Record<string, unknown>
-  const id = expectedId ?? (typeof candidate.id === 'string' ? candidate.id : '')
-  const name = typeof candidate.name === 'string' ? candidate.name.trim() : ''
-  const section = typeof candidate.section === 'string' ? candidate.section.trim() : ''
-  const description = typeof candidate.description === 'string' ? candidate.description.trim() : ''
-  const stateSwitch = candidate.stateSwitch === true
-  const defaultState = stateSwitch && candidate.defaultState === true
-  const rawCommands = Array.isArray(candidate.commands) ? candidate.commands : []
-  const commands = rawCommands.map(normalizeShortcutStep).filter((step): step is CommandShortcutStep => Boolean(step))
-  if (!/^[a-zA-Z0-9_-]+$/.test(id) || !name || !section || !commands.length) return null
-  return { id, name, section, description, stateSwitch, defaultState, commands }
-}
-
-function listCommandShortcuts(): CommandShortcut[] {
-  const shortcutsDir = getShortcutsPath()
-  fs.mkdirSync(shortcutsDir, { recursive: true })
-  migrateLegacyShortcuts(shortcutsDir)
-  seedBundledCommandShortcuts(shortcutsDir)
-  migratePaletteStateSwitches(shortcutsDir)
-  seedCurrentCommandShortcuts(shortcutsDir)
-  const shortcuts: CommandShortcut[] = []
-
-  for (const entry of fs.readdirSync(shortcutsDir, { withFileTypes: true })) {
-    if (!entry.isFile() || path.extname(entry.name).toLowerCase() !== '.json') continue
-    const id = path.basename(entry.name, '.json')
-    if (!/^[a-zA-Z0-9_-]+$/.test(id)) continue
-    try {
-      const shortcut = normalizeShortcut(
-        JSON.parse(fs.readFileSync(path.join(shortcutsDir, entry.name), 'utf-8')),
-        id,
-      )
-      if (shortcut) shortcuts.push(shortcut)
-    } catch {
-      // Ignore malformed shortcut files and continue loading the remaining files.
-    }
-  }
-
-  return shortcuts.sort((left, right) => (
-    left.section.localeCompare(right.section) || left.name.localeCompare(right.name)
-  ))
-}
-
-function saveCommandShortcut(input: CommandShortcutSaveInput): CommandShortcut {
-  const id = input.id || randomUUID()
-  const shortcut = normalizeShortcut({ ...input, id })
-  if (!shortcut) throw new Error('Shortcut name, section, and at least one command are required.')
-  const shortcutsDir = getShortcutsPath()
-  fs.mkdirSync(shortcutsDir, { recursive: true })
-  fs.writeFileSync(
-    path.join(shortcutsDir, `${shortcut.id}.json`),
-    JSON.stringify(shortcut, null, 2),
-    'utf-8',
-  )
-  return shortcut
-}
-
-function deleteCommandShortcut(id: string): void {
-  if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new Error('Invalid shortcut ID.')
-  const shortcutPath = path.join(getShortcutsPath(), `${id}.json`)
-  if (fs.existsSync(shortcutPath)) fs.unlinkSync(shortcutPath)
+  const { selectedDevice } = readConfig()
+  return typeof selectedDevice === 'string' && selectedDevice.trim() ? selectedDevice.trim() : null
 }
 
 async function loadWithRetry(win: BrowserWindow, url: string, retries = 10, delay = 500): Promise<void> {
@@ -363,36 +161,26 @@ async function loadWithRetry(win: BrowserWindow, url: string, retries = 10, dela
   await win.loadURL(url)
 }
 
+function broadcast(channel: string, payload: unknown): void {
+  for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channel, payload)
+}
+
 function broadcastStatus(): void {
-  const payload = {
+  broadcast('adb:connection-status', {
     status: connectionStatus,
     device: connectedDevice,
     devices: availableDevices.map((device) => ({ ...device })),
-  }
-  mainWindow?.webContents.send('adb:connection-status', payload)
-  captureWindow?.webContents.send('adb:connection-status', payload)
-  paletteWindow?.webContents.send('adb:connection-status', payload)
-  previewWindow?.webContents.send('adb:connection-status', payload)
-  cotfServerWindow?.webContents.send('adb:connection-status', payload)
-  cotfClientWindow?.webContents.send('adb:connection-status', payload)
-  pullLogsWindow?.webContents.send('adb:connection-status', payload)
-  autoTestWindow?.webContents.send('adb:connection-status', payload)
-  textureMemoryWindow?.webContents.send('adb:connection-status', payload)
-  staticMeshMemoryWindow?.webContents.send('adb:connection-status', payload)
-  skeletalMeshMemoryWindow?.webContents.send('adb:connection-status', payload)
-  staticMeshComponentMemoryWindow?.webContents.send('adb:connection-status', payload)
-  settingsWindow?.webContents.send('adb:connection-status', payload)
-  commandPalette2Window?.webContents.send('adb:connection-status', payload)
+  })
 }
 
 function createMainWindow(): void {
   mainWindow = new BrowserWindow({
-    width: 800,
-    height: 600,
-    minWidth: 800,
+    width: 1240,
+    height: 780,
+    minWidth: 900,
     minHeight: 600,
     title: 'UE Console ADB Tool',
-    backgroundColor: '#1e1e1e',
+    backgroundColor: '#1e1f22',
     webPreferences: {
       preload: getPreloadPath(),
       contextIsolation: true,
@@ -404,26 +192,26 @@ function createMainWindow(): void {
   mainWindow.setMenuBarVisibility(false)
   loadWithRetry(mainWindow, getRendererUrl())
 
-  if (process.platform === 'win32') {
-    try {
-      const { setWindowDarkMode } = require('./services/win32-utils')
-      setWindowDarkMode(mainWindow.getNativeWindowHandle())
-    } catch {
-      // Non-critical
-    }
-  }
-
   mainWindow.on('closed', () => {
     mainWindow = null
   })
 }
 
-function createToolWindow(title: string, hash: string, width: number, height: number): BrowserWindow {
+function openToolWindow(key: ToolWindowKey): void {
+  const existing = toolWindows.get(key)
+  if (existing && !existing.isDestroyed()) {
+    if (existing.isMinimized()) existing.restore()
+    existing.focus()
+    return
+  }
+  const { title, route, width, height } = TOOL_WINDOWS[key]
   const win = new BrowserWindow({
     width,
     height,
+    minWidth: 560,
+    minHeight: 420,
     title,
-    backgroundColor: '#1e1e1e',
+    backgroundColor: '#1e1f22',
     webPreferences: {
       preload: getPreloadPath(),
       contextIsolation: true,
@@ -431,43 +219,30 @@ function createToolWindow(title: string, hash: string, width: number, height: nu
       sandbox: false,
     },
   })
-
   win.setMenuBarVisibility(false)
-  loadWithRetry(win, getRendererUrl(hash))
-
+  toolWindows.set(key, win)
   win.on('closed', () => {
-    if (win === captureWindow) captureWindow = null
-    else if (win === paletteWindow) paletteWindow = null
-    else if (win === previewWindow) previewWindow = null
-    else if (win === cotfServerWindow) cotfServerWindow = null
-    else if (win === cotfClientWindow) cotfClientWindow = null
-    else if (win === pullLogsWindow) pullLogsWindow = null
-    else if (win === autoTestWindow) autoTestWindow = null
-    else if (win === textureMemoryWindow) textureMemoryWindow = null
-    else if (win === staticMeshMemoryWindow) staticMeshMemoryWindow = null
-    else if (win === skeletalMeshMemoryWindow) skeletalMeshMemoryWindow = null
-    else if (win === staticMeshComponentMemoryWindow) staticMeshComponentMemoryWindow = null
-    else if (win === settingsWindow) settingsWindow = null
-    else if (win === psoDumpWindow) psoDumpWindow = null
-    else if (win === remoteCommandWindow) remoteCommandWindow = null
-    else if (win === niagaraDebuggerWindow) niagaraDebuggerWindow = null
-    else if (win === commandPalette2Window) commandPalette2Window = null
+    if (toolWindows.get(key) === win) toolWindows.delete(key)
   })
-
-  return win
+  loadWithRetry(win, getRendererUrl(route))
 }
 
-function formatTimestampForFilename(date = new Date()): string {
-  const pad = (value: number) => value.toString().padStart(2, '0')
-  return [
-    date.getFullYear().toString(),
-    pad(date.getMonth() + 1),
-    pad(date.getDate()),
-    '_',
-    pad(date.getHours()),
-    pad(date.getMinutes()),
-    pad(date.getSeconds()),
-  ].join('')
+/** Shows a file dialog attached to the tool that asked for it. */
+async function chooseFile(
+  key: ToolWindowKey,
+  options: OpenDialogOptions,
+): Promise<{ canceled: boolean; path?: string }> {
+  const parent = toolWindows.get(key) || mainWindow
+  const result = parent && !parent.isDestroyed()
+    ? await dialog.showOpenDialog(parent, options)
+    : await dialog.showOpenDialog(options)
+  return result.canceled || result.filePaths.length === 0
+    ? { canceled: true }
+    : { canceled: false, path: result.filePaths[0] }
+}
+
+function existingPath(...candidates: string[]): string | undefined {
+  return candidates.find((candidate) => candidate && fs.existsSync(candidate))
 }
 
 function quoteCmdArg(value: string): string {
@@ -494,10 +269,6 @@ function execFileWithOutput(
   })
 }
 
-function selectedAdbArgs(args: string[], deviceSerial = connectedDevice): string[] {
-  return deviceSerial ? ['-s', deviceSerial, ...args] : args
-}
-
 function formatSelectedAdbCommand(args: string[], deviceSerial = connectedDevice): string {
   const target = deviceSerial ? ['-s', quoteCmdArg(deviceSerial)] : []
   return ['adb', ...target, ...args.map(quoteCmdArg)].join(' ')
@@ -511,49 +282,30 @@ async function pullLogs(config: PullLogsConfig): Promise<PullLogsResult> {
     return { success: false, error: 'Android Saved path is required.' }
   }
 
-  const baseDestination = path.resolve(destinationDir)
-  const destinationPath = path.join(baseDestination, `Saved_${formatTimestampForFilename()}`)
-  const command = formatSelectedAdbCommand(['pull', androidSavedPath, destinationPath])
-
+  let destinationPath: string
   try {
-    fs.mkdirSync(destinationPath, { recursive: true })
+    destinationPath = createPullDestination(destinationDir)
   } catch (error) {
     return {
       success: false,
       error: `Failed to create destination folder: ${error instanceof Error ? error.message : String(error)}`,
     }
   }
+  const command = formatSelectedAdbCommand(['pull', androidSavedPath, destinationPath])
 
   try {
-    const { stdout, stderr } = await execFileWithOutput(
-      'adb',
-      selectedAdbArgs(['pull', androidSavedPath, destinationPath]),
-      { maxBuffer: 100 * 1024 * 1024 },
-    )
-
+    const { stdout, stderr } = await pullFolder(androidSavedPath, destinationPath, connectedDevice)
     const explorerError = await shell.openPath(destinationPath)
-
     return {
       success: true,
-      data: {
-        destinationPath,
-        command,
-        stdout: stdout.trim(),
-        stderr: stderr.trim(),
-        explorerError: explorerError || undefined,
-      },
+      data: { destinationPath, command, stdout, stderr, explorerError: explorerError || undefined },
     }
   } catch (error) {
     const err = error as Error & { stdout?: string; stderr?: string }
     return {
       success: false,
-      error: err.stderr?.trim() || err.stdout?.trim() || err.message,
-      data: {
-        destinationPath,
-        command,
-        stdout: err.stdout?.trim() || '',
-        stderr: err.stderr?.trim() || '',
-      },
+      error: err.message,
+      data: { destinationPath, command, stdout: err.stdout?.trim() || '', stderr: err.stderr?.trim() || '' },
     }
   }
 }
@@ -563,97 +315,67 @@ async function injectAdvancedLaunchCommandLine(
   injectPath: string,
 ): Promise<AdvancedLaunchInjectResult> {
   const deviceSerial = connectedDevice
-  const trimmedContent = content.trim()
-  const requestedPath = injectPath.trim().replace(/\\/g, '/')
-
-  if (!trimmedContent) {
-    return { success: false, error: 'UE command line content is empty.' }
-  }
-  if (!requestedPath.startsWith('/') || !/^\/[A-Za-z0-9._/+\-]+$/.test(requestedPath)) {
-    return { success: false, error: 'Inject path must be an absolute Android path.' }
-  }
-
-  const normalizedPath = path.posix.normalize(requestedPath)
-  const remoteDir = path.posix.basename(normalizedPath).toLowerCase() === 'uecommandline.txt'
-    ? path.posix.dirname(normalizedPath)
-    : normalizedPath
-  const remotePath = path.posix.join(remoteDir, 'UECommandLine.txt')
-  const generatedDir = path.join(path.dirname(getConfigPath()), 'generated')
-  const localPath = path.join(generatedDir, 'UECommandLine.txt')
-  const command = formatSelectedAdbCommand(['push', localPath, remotePath], deviceSerial)
-
+  let localPath: string
+  let remotePath: string
   try {
-    fs.mkdirSync(generatedDir, { recursive: true })
-    fs.writeFileSync(localPath, `${trimmedContent}\n`, 'utf8')
+    remotePath = resolveCommandLinePath(injectPath).remotePath
+    localPath = writeCommandLineFile(content)
   } catch (error) {
-    return {
-      success: false,
-      error: `Failed to write UECommandLine.txt: ${error instanceof Error ? error.message : String(error)}`,
-    }
+    return { success: false, error: error instanceof Error ? error.message : String(error) }
   }
 
-  let stdout = ''
-  let stderr = ''
-  let pushError = ''
-  try {
-    await execFileWithOutput(
-      'adb',
-      selectedAdbArgs(['shell', 'mkdir', '-p', remoteDir], deviceSerial),
-    )
-    const result = await execFileWithOutput(
-      'adb',
-      selectedAdbArgs(['push', localPath, remotePath], deviceSerial),
-      { maxBuffer: 10 * 1024 * 1024 },
-    )
-    stdout = result.stdout.trim()
-    stderr = result.stderr.trim()
-  } catch (error) {
-    const err = error as Error & { stdout?: string; stderr?: string }
-    stdout = err.stdout?.trim() || ''
-    stderr = err.stderr?.trim() || ''
-    pushError = stderr || stdout || err.message
-  }
-
-  const openError = await shell.openPath(localPath)
   const data = {
     localPath,
     remotePath,
-    command,
-    stdout,
-    stderr,
-    openError: openError || undefined,
+    command: formatSelectedAdbCommand(['push', localPath, remotePath], deviceSerial),
+    stdout: '',
+    stderr: '',
+  }
+  let pushError = ''
+  try {
+    const result = await pushCommandLineFile(localPath, injectPath, deviceSerial)
+    data.stdout = result.stdout
+    data.stderr = result.stderr
+  } catch (error) {
+    pushError = error instanceof Error ? error.message : String(error)
   }
 
-  if (pushError) {
-    return { success: false, error: pushError, data }
+  const openError = await shell.openPath(localPath)
+  return {
+    success: !pushError,
+    error: pushError || undefined,
+    data: { ...data, openError: openError || undefined },
   }
-  return { success: true, data }
 }
 
-async function selectSettingsFile(kind: SettingsFileKind): Promise<{ canceled: boolean; path?: string }> {
-  const parent = settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow : mainWindow
-  const isProject = kind === 'project'
-  const options: OpenDialogOptions = {
-    title: isProject ? 'Choose Unreal Project' : 'Choose Unreal Editor Executable',
-    filters: isProject
-      ? [{ name: 'Unreal Project', extensions: ['uproject'] }, { name: 'All Files', extensions: ['*'] }]
-      : [{ name: 'Executables', extensions: ['exe'] }, { name: 'All Files', extensions: ['*'] }],
+const PICKER_FILTERS: Record<Exclude<ProfilePicker, 'directory'>, { name: string; extensions: string[] }> = {
+  exe: { name: 'Executables', extensions: ['exe'] },
+  uproject: { name: 'Unreal Project', extensions: ['uproject'] },
+  upipelinecache: { name: 'Pipeline Cache', extensions: ['upipelinecache'] },
+  shk: { name: 'Stable Shader Key', extensions: ['shk'] },
+}
+
+async function selectProfilePath(
+  key: ToolWindowKey,
+  picker: ProfilePicker,
+  currentPath: string,
+): Promise<{ canceled: boolean; path?: string }> {
+  const defaultPath = existingPath(currentPath, currentPath && path.dirname(currentPath))
+  if (picker === 'directory') {
+    return chooseFile(key, { title: 'Choose Folder', defaultPath, properties: ['openDirectory'] })
+  }
+  const filter = PICKER_FILTERS[picker]
+  return chooseFile(key, {
+    title: `Choose ${filter.name}`,
+    defaultPath,
+    filters: [filter, { name: 'All Files', extensions: ['*'] }],
     properties: ['openFile'],
-  }
-  const result = parent
-    ? await dialog.showOpenDialog(parent, options)
-    : await dialog.showOpenDialog(options)
-
-  if (result.canceled || result.filePaths.length === 0) {
-    return { canceled: true }
-  }
-
-  return { canceled: false, path: result.filePaths[0] }
+  })
 }
-
-type PsoDumpPickerKind = 'pipeline-cache' | 'stable-key-file'
 
 interface PsoDumpConfig {
+  editorCommandLineExe: string
+  projectPath: string
   mode: PsoDumpMode
   pipelineCacheFile: string
   stableKeyFile: string
@@ -667,46 +389,16 @@ interface PsoDumpResult {
   error?: string
 }
 
-function readGlobalSettings(): { editorCommandLineExe: string; projectPath: string } {
-  try {
-    const config = JSON.parse(fs.readFileSync(getConfigPath(), 'utf-8')) as { globalSettings?: Record<string, unknown> }
-    const settings = config.globalSettings || {}
-    return {
-      editorCommandLineExe: typeof settings.editorCommandLineExe === 'string'
-        ? settings.editorCommandLineExe.trim()
-        : DEFAULT_GLOBAL_SETTINGS.editorCommandLineExe,
-      projectPath: typeof settings.projectPath === 'string'
-        ? settings.projectPath.trim()
-        : DEFAULT_GLOBAL_SETTINGS.projectPath,
-    }
-  } catch {
-    return {
-      editorCommandLineExe: DEFAULT_GLOBAL_SETTINGS.editorCommandLineExe,
-      projectPath: DEFAULT_GLOBAL_SETTINGS.projectPath,
-    }
-  }
-}
-
 function normalizePsoDumpConfig(value: Record<string, unknown>): PsoDumpConfig {
+  const profile = resolveProfile()
+  const text = (raw: unknown, fallback: string) => typeof raw === 'string' && raw.trim() ? raw.trim() : fallback
   return {
+    editorCommandLineExe: text(value.editorCommandLineExe, profile.editorCommandLineExe),
+    projectPath: text(value.projectPath, profile.projectPath),
     mode: value.mode === 'stable-key' || value.useStableKeyFile === true ? 'stable-key' : 'pipeline-cache',
     pipelineCacheFile: typeof value.pipelineCacheFile === 'string' ? value.pipelineCacheFile.trim() : '',
     stableKeyFile: typeof value.stableKeyFile === 'string' ? value.stableKeyFile.trim() : '',
   }
-}
-
-async function selectPsoDumpPath(kind: PsoDumpPickerKind): Promise<{ canceled: boolean; path?: string }> {
-  const parent = psoDumpWindow && !psoDumpWindow.isDestroyed() ? psoDumpWindow : mainWindow
-  const pipelineMode = kind === 'pipeline-cache'
-  const options: OpenDialogOptions = {
-    title: pipelineMode ? 'Choose Pipeline Cache File' : 'Choose Stable Key File',
-    filters: pipelineMode
-      ? [{ name: 'Pipeline Cache', extensions: ['upipelinecache'] }, { name: 'All Files', extensions: ['*'] }]
-      : [{ name: 'Stable Shader Key', extensions: ['shk'] }, { name: 'All Files', extensions: ['*'] }],
-    properties: ['openFile'],
-  }
-  const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options)
-  return result.canceled || result.filePaths.length === 0 ? { canceled: true } : { canceled: false, path: result.filePaths[0] }
 }
 
 function getPsoDumpOutputPaths(config: PsoDumpConfig): { logPath: string; csvPath: string } {
@@ -718,18 +410,17 @@ function getPsoDumpOutputPaths(config: PsoDumpConfig): { logPath: string; csvPat
 
 async function runPsoDump(rawConfig: Record<string, unknown>): Promise<PsoDumpResult> {
   const config = normalizePsoDumpConfig(rawConfig)
-  const globalSettings = readGlobalSettings()
-  if (!globalSettings.editorCommandLineExe || !fs.existsSync(globalSettings.editorCommandLineExe)) return { success: false, error: 'Set a valid Editor CommandLine EXE in File > Settings.' }
-  if (!globalSettings.projectPath || !fs.existsSync(globalSettings.projectPath)) return { success: false, error: 'Set a valid Project in File > Settings.' }
+  if (!config.editorCommandLineExe || !fs.existsSync(config.editorCommandLineExe)) return { success: false, error: 'Enter a valid editor command line EXE, or set it in the active profile.' }
+  if (!config.projectPath || !fs.existsSync(config.projectPath)) return { success: false, error: 'Enter a valid .uproject path, or set it in the active profile.' }
 
   const stableMode = config.mode === 'stable-key'
   const inputPath = stableMode ? config.stableKeyFile : config.pipelineCacheFile
   if (!inputPath || !fs.existsSync(inputPath)) return { success: false, error: stableMode ? 'Choose a valid .shk stable key file.' : 'Choose a valid .upipelinecache file.' }
-  const args = [globalSettings.projectPath, '-run=ShaderPipelineCacheTools', 'dump', inputPath]
+  const args = [config.projectPath, '-run=ShaderPipelineCacheTools', 'dump', inputPath]
   const { logPath, csvPath } = getPsoDumpOutputPaths(config)
 
   try {
-    const { stdout, stderr } = await execFileWithOutput(globalSettings.editorCommandLineExe, args, { maxBuffer: 500 * 1024 * 1024 })
+    const { stdout, stderr } = await execFileWithOutput(config.editorCommandLineExe, args, { maxBuffer: 500 * 1024 * 1024 })
     const combined = [stdout, stderr].filter(Boolean).join('\r\n')
     const report = parsePsoDumpLog(combined, config.mode)
     fs.writeFileSync(logPath, combined, 'utf-8')
@@ -754,15 +445,12 @@ interface PsoCsvResult {
   error?: string
 }
 
-async function choosePsoCsv(title: string): Promise<{ canceled: boolean; path?: string }> {
-  const parent = psoDumpWindow && !psoDumpWindow.isDestroyed() ? psoDumpWindow : mainWindow
-  const options: OpenDialogOptions = {
+function choosePsoCsv(title: string): Promise<{ canceled: boolean; path?: string }> {
+  return chooseFile('pso-dump', {
     title,
     filters: [{ name: 'PSO Dump CSV', extensions: ['csv'] }, { name: 'All Files', extensions: ['*'] }],
     properties: ['openFile'],
-  }
-  const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options)
-  return result.canceled || result.filePaths.length === 0 ? { canceled: true } : { canceled: false, path: result.filePaths[0] }
+  })
 }
 
 async function loadPsoCsv(): Promise<PsoCsvResult> {
@@ -802,7 +490,7 @@ async function translatePsoCsv(pipelineCsvPath: string): Promise<PsoCsvResult> {
 }
 async function openPsoAsset(assetPath: string): Promise<{ success: boolean; error?: string }> {
   if (!assetPath.startsWith('/Game/')) return { success: false, error: 'Only /Game asset paths can be opened in the first iteration.' }
-  const { projectPath } = readGlobalSettings()
+  const { projectPath } = resolveProfile()
   if (!projectPath) return { success: false, error: 'Project path is not configured.' }
   const lastSlash = assetPath.lastIndexOf('/')
   const objectSeparator = assetPath.indexOf('.', lastSlash)
@@ -873,42 +561,17 @@ interface NiagaraAssetResult {
 }
 
 function readNiagaraLastAssetDirectory(): string {
-  try {
-    const config = JSON.parse(fs.readFileSync(getConfigPath(), 'utf-8')) as {
-      niagaraDebugger?: { lastAssetDirectory?: unknown }
-    }
-    const directory = config.niagaraDebugger?.lastAssetDirectory
-    return typeof directory === 'string' && fs.existsSync(directory) ? directory : ''
-  } catch {
-    return ''
-  }
-}
-
-function saveNiagaraLastAssetDirectory(directory: string): void {
-  const configPath = getConfigPath()
-  fs.mkdirSync(path.dirname(configPath), { recursive: true })
-  let config: Record<string, unknown> = {}
-  try {
-    config = JSON.parse(fs.readFileSync(configPath, 'utf-8')) as Record<string, unknown>
-  } catch {
-    // Create a new config when the existing file is missing or invalid.
-  }
-  const currentNiagara = config.niagaraDebugger && typeof config.niagaraDebugger === 'object'
-    ? config.niagaraDebugger as Record<string, unknown>
-    : {}
-  config.niagaraDebugger = { ...currentNiagara, lastAssetDirectory: directory }
-  fs.writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf-8')
+  const saved = readConfig().niagaraDebugger as { lastAssetDirectory?: unknown } | undefined
+  const directory = saved?.lastAssetDirectory
+  return typeof directory === 'string' && fs.existsSync(directory) ? directory : ''
 }
 
 async function selectNiagaraAsset(): Promise<NiagaraAssetResult> {
-  const parent = niagaraDebuggerWindow && !niagaraDebuggerWindow.isDestroyed()
-    ? niagaraDebuggerWindow
-    : mainWindow
-  const { projectPath } = readGlobalSettings()
+  const { projectPath } = resolveProfile()
   if (!projectPath || !fs.existsSync(projectPath)) {
     return {
       canceled: false,
-      error: 'Set a valid Unreal Project path in File > Settings before choosing an asset.',
+      error: 'Set a valid .uproject path in the active profile (Settings) before choosing an asset.',
     }
   }
   const contentRoot = path.join(path.dirname(projectPath), 'Content')
@@ -921,7 +584,7 @@ async function selectNiagaraAsset(): Promise<NiagaraAssetResult> {
     && !path.isAbsolute(lastDirectoryRelative)
     && lastDirectoryRelative !== '..'
     && !lastDirectoryRelative.startsWith(`..${path.sep}`)
-  const options: OpenDialogOptions = {
+  const result = await chooseFile('niagara-debugger', {
     title: 'Choose Niagara System Asset',
     defaultPath: lastDirectoryInProject ? lastAssetDirectory : contentRoot,
     filters: [
@@ -929,13 +592,10 @@ async function selectNiagaraAsset(): Promise<NiagaraAssetResult> {
       { name: 'All Files', extensions: ['*'] },
     ],
     properties: ['openFile'],
-  }
-  const result = parent
-    ? await dialog.showOpenDialog(parent, options)
-    : await dialog.showOpenDialog(options)
-  if (result.canceled || result.filePaths.length === 0) return { canceled: true }
+  })
+  if (result.canceled || !result.path) return { canceled: true }
 
-  const assetPath = result.filePaths[0]
+  const assetPath = result.path
   if (path.extname(assetPath).toLowerCase() !== '.uasset') {
     return { canceled: false, path: assetPath, error: 'Choose a .uasset file.' }
   }
@@ -947,7 +607,7 @@ async function selectNiagaraAsset(): Promise<NiagaraAssetResult> {
       error: `The selected asset must be inside ${contentRoot}.`,
     }
   }
-  saveNiagaraLastAssetDirectory(path.dirname(assetPath))
+  updateConfig({ niagaraDebugger: { lastAssetDirectory: path.dirname(assetPath) } })
 
   const relativeWithoutExtension = relativePath.slice(0, -path.extname(relativePath).length)
   const packagePath = relativeWithoutExtension.split(path.sep).join('/')
@@ -959,26 +619,18 @@ async function selectNiagaraAsset(): Promise<NiagaraAssetResult> {
   }
 }
 
-async function openAutoTestCsv(parentWindow = autoTestWindow): Promise<AutoTestOpenCsvResult> {
-  const parent = parentWindow && !parentWindow.isDestroyed() ? parentWindow : mainWindow
-  const options: OpenDialogOptions = {
+async function openAutoTestCsv(scriptsDir: string): Promise<AutoTestOpenCsvResult> {
+  const result = await chooseFile('auto-test', {
     title: 'Open Auto Test CSV',
+    defaultPath: existingPath(scriptsDir, resolveProfile().scriptsDir, getBundledScriptsDir()),
     filters: [
       { name: 'CSV Files', extensions: ['csv'] },
       { name: 'All Files', extensions: ['*'] },
     ],
     properties: ['openFile'],
-  }
-
-  const result = parent
-    ? await dialog.showOpenDialog(parent, options)
-    : await dialog.showOpenDialog(options)
-
-  if (result.canceled || result.filePaths.length === 0) {
-    return { canceled: true, rows: [] }
-  }
-
-  const filePath = result.filePaths[0]
+  })
+  if (result.canceled || !result.path) return { canceled: true, rows: [] }
+  const filePath = result.path
 
   try {
     const csvText = fs.readFileSync(filePath, 'utf-8')
@@ -1014,137 +666,38 @@ function parseMemreportFile(filePath: string): TextureMemoryResult {
   }
 }
 
-async function openTextureMemreport(): Promise<TextureMemoryResult> {
-  const parent = textureMemoryWindow && !textureMemoryWindow.isDestroyed()
-    ? textureMemoryWindow
-    : mainWindow
-  const options: OpenDialogOptions = {
-    title: 'Open Unreal Memory Report',
+function chooseMemreport(key: ToolWindowKey, title: string): Promise<{ canceled: boolean; path?: string }> {
+  return chooseFile(key, {
+    title,
     filters: [
       { name: 'Unreal Memory Reports', extensions: ['memreport'] },
       { name: 'Text Files', extensions: ['txt', 'log'] },
       { name: 'All Files', extensions: ['*'] },
     ],
     properties: ['openFile'],
-  }
-  const result = parent
-    ? await dialog.showOpenDialog(parent, options)
-    : await dialog.showOpenDialog(options)
-
-  if (result.canceled || result.filePaths.length === 0) {
-    return { canceled: true }
-  }
-
-  return parseMemreportFile(result.filePaths[0])
+  })
 }
 
-const MEMREPORT_REMOTE_ROOTS = [
-  '/sdcard/Android/data',
-  '/sdcard/UE4Game',
-  '/sdcard/UnrealGame',
-  '/sdcard/Download',
-]
-
-async function listRemoteMemreports(deviceSerial = connectedDevice): Promise<string[]> {
-  const reports = new Set<string>()
-
-  for (const root of MEMREPORT_REMOTE_ROOTS) {
-    try {
-      const { stdout } = await execFileWithOutput(
-        'adb',
-        selectedAdbArgs(
-          ['shell', 'find', root, '-type', 'f', '-name', '*.memreport'],
-          deviceSerial,
-        ),
-        { maxBuffer: 20 * 1024 * 1024 },
-      )
-      stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).forEach((file) => reports.add(file))
-    } catch (error) {
-      const stdout = (error as Error & { stdout?: string }).stdout || ''
-      stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).forEach((file) => reports.add(file))
-    }
-  }
-
-  return [...reports]
+async function openTextureMemreport(): Promise<TextureMemoryResult> {
+  const result = await chooseMemreport('texture-memory', 'Open Unreal Memory Report')
+  return result.path ? parseMemreportFile(result.path) : { canceled: true }
 }
 
-async function getRemoteFileSize(remotePath: string, deviceSerial = connectedDevice): Promise<number> {
-  try {
-    const { stdout } = await execFileWithOutput(
-      'adb',
-      selectedAdbArgs(['shell', 'stat', '-c', '%s', remotePath], deviceSerial),
-    )
-    return Number.parseInt(stdout.trim(), 10) || 0
-  } catch {
-    return 0
-  }
+function getMemreportDir(): string {
+  return path.join(app.getPath('userData'), 'MemReports')
 }
 
 async function captureTextureMemreport(): Promise<TextureMemoryResult> {
-  const deviceSerial = connectedDevice
-  const existingReports = new Set(await listRemoteMemreports(deviceSerial))
-  const commandResult = await adbManager.sendCommand('memreport -full', deviceSerial)
-  if (!commandResult.success) {
-    return { success: false, error: commandResult.error || 'Failed to send memreport -full.' }
-  }
-
-  const observedSizes = new Map<string, number>()
-  let remotePath = ''
-
-  for (let attempt = 0; attempt < 60 && !remotePath; attempt += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 1500))
-    const reports = await listRemoteMemreports(deviceSerial)
-    const candidates = reports.filter((file) => !existingReports.has(file)).sort().reverse()
-
-    for (const candidate of candidates) {
-      const size = await getRemoteFileSize(candidate, deviceSerial)
-      if (size > 0 && observedSizes.get(candidate) === size) {
-        remotePath = candidate
-        break
-      }
-      observedSizes.set(candidate, size)
-    }
-  }
-
-  if (!remotePath) {
-    return {
-      success: false,
-      error: 'Timed out waiting for a new memreport on the device. The report may be in an unsupported Android path.',
-    }
-  }
-
-  const reportDir = path.join(app.getPath('userData'), 'MemReports')
-  fs.mkdirSync(reportDir, { recursive: true })
-  const remoteName = path.posix.basename(remotePath)
-  const localPath = path.join(reportDir, `${formatTimestampForFilename()}_${remoteName}`)
-
   try {
-    await execFileWithOutput(
-      'adb',
-      selectedAdbArgs(['pull', remotePath, localPath], deviceSerial),
-      { maxBuffer: 100 * 1024 * 1024 },
-    )
+    const { localPath, remotePath } = await captureMemreport(getMemreportDir(), connectedDevice)
+    return { ...parseMemreportFile(localPath), remotePath }
   } catch (error) {
-    const err = error as Error & { stdout?: string; stderr?: string }
-    return {
-      success: false,
-      remotePath,
-      error: err.stderr?.trim() || err.stdout?.trim() || err.message,
-    }
+    return { success: false, error: error instanceof Error ? error.message : String(error) }
   }
-
-  const parsed = parseMemreportFile(localPath)
-  return { ...parsed, remotePath }
 }
 
 function isObjectMemoryKind(value: string): value is ObjectMemoryKind {
   return Object.prototype.hasOwnProperty.call(OBJECT_MEMORY_DEFINITIONS, value)
-}
-
-function getObjectMemoryWindow(kind: ObjectMemoryKind): BrowserWindow | null {
-  if (kind === 'static-mesh') return staticMeshMemoryWindow
-  if (kind === 'skeletal-mesh') return skeletalMeshMemoryWindow
-  return staticMeshComponentMemoryWindow
 }
 
 function parseObjectMemreportFile(filePath: string, kind: ObjectMemoryKind): ObjectMemoryResult {
@@ -1165,152 +718,29 @@ function parseObjectMemreportFile(filePath: string, kind: ObjectMemoryKind): Obj
 }
 
 async function openObjectMemreport(kind: ObjectMemoryKind): Promise<ObjectMemoryResult> {
-  const toolWindow = getObjectMemoryWindow(kind)
-  const parent = toolWindow && !toolWindow.isDestroyed() ? toolWindow : mainWindow
-  const options: OpenDialogOptions = {
-    title: `Open ${OBJECT_MEMORY_DEFINITIONS[kind].label} Memory Report`,
-    filters: [
-      { name: 'Unreal Memory Reports', extensions: ['memreport'] },
-      { name: 'Text Files', extensions: ['txt', 'log'] },
-      { name: 'All Files', extensions: ['*'] },
-    ],
-    properties: ['openFile'],
-  }
-  const result = parent
-    ? await dialog.showOpenDialog(parent, options)
-    : await dialog.showOpenDialog(options)
-
-  if (result.canceled || result.filePaths.length === 0) {
-    return { canceled: true }
-  }
-
-  return parseObjectMemreportFile(result.filePaths[0], kind)
+  const result = await chooseMemreport(`${kind}-memory`, `Open ${OBJECT_MEMORY_DEFINITIONS[kind].label} Memory Report`)
+  return result.path ? parseObjectMemreportFile(result.path, kind) : { canceled: true }
 }
 
 async function captureObjectMemreport(kind: ObjectMemoryKind): Promise<ObjectMemoryResult> {
-  const deviceSerial = connectedDevice
-  const existingReports = new Set(await listRemoteMemreports(deviceSerial))
-  const commandResult = await adbManager.sendCommand('memreport -full', deviceSerial)
-  if (!commandResult.success) {
-    return { success: false, error: commandResult.error || 'Failed to send memreport -full.' }
-  }
-
-  const observedSizes = new Map<string, number>()
-  let remotePath = ''
-
-  for (let attempt = 0; attempt < 60 && !remotePath; attempt += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 1500))
-    const reports = await listRemoteMemreports(deviceSerial)
-    const candidates = reports.filter((file) => !existingReports.has(file)).sort().reverse()
-
-    for (const candidate of candidates) {
-      const size = await getRemoteFileSize(candidate, deviceSerial)
-      if (size > 0 && observedSizes.get(candidate) === size) {
-        remotePath = candidate
-        break
-      }
-      observedSizes.set(candidate, size)
-    }
-  }
-
-  if (!remotePath) {
-    return {
-      success: false,
-      error: 'Timed out waiting for a new memreport on the device. The report may be in an unsupported Android path.',
-    }
-  }
-
-  const reportDir = path.join(app.getPath('userData'), 'MemReports')
-  fs.mkdirSync(reportDir, { recursive: true })
-  const remoteName = path.posix.basename(remotePath)
-  const localPath = path.join(reportDir, `${formatTimestampForFilename()}_${kind}_${remoteName}`)
-
   try {
-    await execFileWithOutput(
-      'adb',
-      selectedAdbArgs(['pull', remotePath, localPath], deviceSerial),
-      { maxBuffer: 100 * 1024 * 1024 },
-    )
+    const { localPath, remotePath } = await captureMemreport(getMemreportDir(), connectedDevice, kind)
+    return { ...parseObjectMemreportFile(localPath, kind), remotePath }
   } catch (error) {
-    const err = error as Error & { stdout?: string; stderr?: string }
-    return {
-      success: false,
-      remotePath,
-      error: err.stderr?.trim() || err.stdout?.trim() || err.message,
-    }
+    return { success: false, error: error instanceof Error ? error.message : String(error) }
   }
-
-  const parsed = parseObjectMemreportFile(localPath, kind)
-  return { ...parsed, remotePath }
 }
 
-async function launchCotfServer(config: CotfServerConfig): Promise<CotfLaunchResult> {
-  if (process.platform !== 'win32') {
-    return { success: false, error: 'COTF server launch is only supported on Windows.' }
-  }
-
-  const ueCmdBinary = config.ueCmdBinary.trim()
-  const projectPath = config.projectPath.trim()
-  const abslogDir = config.abslogDir.trim()
-  const fixedArgs = config.fixedArgs.trim()
-
-  if (!ueCmdBinary) return { success: false, error: 'UE cmd binary is required.' }
-  if (!projectPath) return { success: false, error: 'Project path is required.' }
-  if (!abslogDir) return { success: false, error: 'Abslog directory is required.' }
-  if (!fs.existsSync(ueCmdBinary)) {
-    return { success: false, error: `UE cmd binary not found: ${ueCmdBinary}` }
-  }
-  if (!fs.existsSync(projectPath)) {
-    return { success: false, error: `Project file not found: ${projectPath}` }
-  }
-
+async function launchCotfServer(config: CotfServerOptions): Promise<CotfLaunchResult> {
   try {
-    fs.mkdirSync(abslogDir, { recursive: true })
+    const launch = writeCotfLauncher(config)
+    const openError = await shell.openPath(launch.launcherPath)
+    return openError
+      ? { success: false, error: `Failed to open COTF launcher: ${openError}` }
+      : { success: true, data: launch }
   } catch (error) {
-    return {
-      success: false,
-      error: `Failed to create abslog directory: ${error instanceof Error ? error.message : String(error)}`,
-    }
+    return { success: false, error: error instanceof Error ? error.message : String(error) }
   }
-
-  const timestamp = formatTimestampForFilename()
-  const abslogPath = path.join(abslogDir, `CookServer_${timestamp}.log`)
-  const launcherPath = path.join(abslogDir, `LaunchCOTF_${timestamp}.cmd`)
-  const command = [
-    quoteCmdArg(ueCmdBinary),
-    quoteCmdArg(projectPath),
-    fixedArgs,
-    `-abslog=${quoteCmdArg(abslogPath)}`,
-  ].filter(Boolean).join(' ')
-
-  try {
-    const launcher = [
-      '@echo off',
-      'title COTF Server',
-      'echo Launching Unreal COTF server...',
-      `echo Log: ${abslogPath}`,
-      'echo.',
-      command,
-      'echo.',
-      'echo COTF server exited with code %ERRORLEVEL%.',
-      'pause',
-      '',
-    ].join('\r\n')
-
-    fs.writeFileSync(launcherPath, launcher, 'utf-8')
-
-    const openError = await shell.openPath(launcherPath)
-    if (openError) {
-      return { success: false, error: `Failed to open COTF launcher: ${openError}` }
-    }
-  } catch (error) {
-    return {
-      success: false,
-      error: `Failed to launch COTF server: ${error instanceof Error ? error.message : String(error)}`,
-    }
-  }
-
-  return { success: true, data: { abslogPath, command, launcherPath } }
 }
 
 // ── Connection Management ─────────────────────────────────
@@ -1332,7 +762,7 @@ function activateDevice(deviceSerial: string, persistSelection: boolean): void {
   if (persistSelection) {
     preferredDevice = deviceSerial
     try {
-      savePreferredDevice(deviceSerial)
+      updateConfig({ selectedDevice: deviceSerial })
     } catch {
       // Device switching remains usable if config persistence is unavailable.
     }
@@ -1471,7 +901,7 @@ function setupIpcHandlers(): void {
     return getDataPath()
   })
 
-  ipcMain.handle('cotf:launch-server', async (_event, config: CotfServerConfig) => {
+  ipcMain.handle('cotf:launch-server', async (_event, config: CotfServerOptions) => {
     return launchCotfServer(config)
   })
 
@@ -1479,8 +909,8 @@ function setupIpcHandlers(): void {
     return pullLogs(config)
   })
 
-  ipcMain.handle('autotest:open-csv', async () => {
-    return openAutoTestCsv()
+  ipcMain.handle('autotest:open-csv', async (_event, scriptsDir?: string) => {
+    return openAutoTestCsv(scriptsDir || '')
   })
 
   ipcMain.handle('autotest:run-command', async (
@@ -1531,43 +961,87 @@ function setupIpcHandlers(): void {
   })
   // ── Config ──
 
-  ipcMain.handle('config:load', async () => {
-    try {
-      if (fs.existsSync(getConfigPath())) {
-        const raw = fs.readFileSync(getConfigPath(), 'utf-8')
-        return JSON.parse(raw)
-      }
-    } catch {
-      // Return empty if corrupt
-    }
-    return {}
-  })
+  ipcMain.handle('config:load', async () => readConfig())
 
   ipcMain.handle('config:save', async (_event, partialConfig: Record<string, unknown>) => {
-    const configDir = path.dirname(getConfigPath())
-    fs.mkdirSync(configDir, { recursive: true })
+    updateConfig(partialConfig)
+  })
 
-    let existing = {}
-    if (fs.existsSync(getConfigPath())) {
-      try {
-        existing = JSON.parse(fs.readFileSync(getConfigPath(), 'utf-8'))
-      } catch { /* overwrite */ }
+  // ── Profiles ──
+
+  /** Runs a profile change and tells every open tool to refresh its fields. */
+  const changeProfiles = <T extends object>(change: () => T): ({ success: true } & T) | { success: false; error: string } => {
+    try {
+      const result = change()
+      broadcast('profiles:changed', loadProfileState())
+      return { success: true, ...result }
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) }
     }
+  }
 
-    const merged = { ...existing, ...partialConfig }
-    fs.writeFileSync(getConfigPath(), JSON.stringify(merged, null, 2))
-  })
-
-  ipcMain.handle('settings:select-file', async (_event, kind: SettingsFileKind) => {
-    if (kind !== 'editor-exe' && kind !== 'editor-command-line-exe' && kind !== 'project') {
-      return { canceled: true }
+  ipcMain.handle('profiles:load', async () => loadProfileState())
+  ipcMain.handle('profiles:save', async (_event, profile: Partial<EnvProfile>) => (
+    changeProfiles(() => ({ profile: saveProfile(profile).profile }))
+  ))
+  ipcMain.handle('profiles:delete', async (_event, id: string) => (
+    changeProfiles(() => {
+      deleteProfile(id)
+      return {}
+    })
+  ))
+  ipcMain.handle('profiles:activate', async (_event, id: string) => (
+    changeProfiles(() => {
+      setActiveProfile(id)
+      return {}
+    })
+  ))
+  ipcMain.handle('profiles:detect', async (_event, workspaceRoot: string) => {
+    try {
+      return { success: true, fields: detectWorkspace(workspaceRoot) }
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) }
     }
-    return selectSettingsFile(kind)
   })
-  ipcMain.handle('pso-dump:select-path', async (_event, kind: PsoDumpPickerKind) => {
-    if (kind !== 'pipeline-cache' && kind !== 'stable-key-file') return { canceled: true }
-    return selectPsoDumpPath(kind)
+  ipcMain.handle('profiles:select-path', async (event, picker: ProfilePicker, currentPath: string) => {
+    if (picker !== 'directory' && !(picker in PICKER_FILTERS)) return { canceled: true }
+    const sender = BrowserWindow.fromWebContents(event.sender)
+    const key = [...toolWindows.entries()].find(([, win]) => win === sender)?.[0] || 'settings'
+    return selectProfilePath(key, picker, currentPath || '')
   })
+
+  // ── Scheduler ──
+
+  const respond = <T extends object>(action: () => T): ({ success: true } & T) | { success: false; error: string } => {
+    try {
+      return { success: true, ...action() }
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  }
+  ipcMain.handle('schedules:list', async () => respond(() => ({ ...listSchedules(), history: readHistory(30) })))
+  ipcMain.handle('schedules:save', async (_event, input: ScheduleSaveInput) => (
+    respond(() => ({ schedule: saveSchedule(input) }))
+  ))
+  ipcMain.handle('schedules:delete', async (_event, id: string) => (
+    respond(() => {
+      deleteSchedule(id)
+      return {}
+    })
+  ))
+
+  // ── AI integration ──
+
+  ipcMain.handle('ai:info', async () => ({
+    // The packaged EXE runs the CLI itself, so teammates do not need Node.
+    command: app.isPackaged ? process.execPath : 'node',
+    args: [getCliPath(), 'mcp'],
+    env: app.isPackaged ? { ELECTRON_RUN_AS_NODE: '1' } : {},
+    cliAvailable: fs.existsSync(getCliPath()),
+    skillDir: getSkillDir(),
+    configPath: getConfigPath(),
+  }))
+  ipcMain.handle('clipboard:write', async (_event, text: string) => clipboard.writeText(text))
 
   ipcMain.handle('pso-dump:run', async (_event, config: Record<string, unknown>) => runPsoDump(config))
   ipcMain.handle('pso-dump:load-csv', async () => loadPsoCsv())
@@ -1630,12 +1104,8 @@ function setupIpcHandlers(): void {
     return adbManager.clearLogcat()
   })
 
-  // Forward logcat events to all windows
   adbManager.on('batch', (lines: string[]) => {
     mainWindow?.webContents.send('logcat:batch', lines)
-    captureWindow?.webContents.send('logcat:batch', lines)
-    paletteWindow?.webContents.send('logcat:batch', lines)
-    previewWindow?.webContents.send('logcat:batch', lines)
   })
 
   adbManager.on('status', (status: string) => {
@@ -1667,138 +1137,22 @@ function setupIpcHandlers(): void {
 
   // ── Windows ──
 
-  ipcMain.handle('window:open-capture', async () => {
-    if (captureWindow && !captureWindow.isDestroyed()) {
-      captureWindow.focus()
-      return
-    }
-    captureWindow = createToolWindow('Screen Capture', '/capture', 800, 600)
-  })
-
-  ipcMain.handle('window:open-palette', async () => {
-    if (paletteWindow && !paletteWindow.isDestroyed()) {
-      paletteWindow.focus()
-      return
-    }
-    paletteWindow = createToolWindow('Command Palette', '/palette', 600, 500)
-  })
-
-  ipcMain.handle('window:open-preview', async () => {
-    if (previewWindow && !previewWindow.isDestroyed()) {
-      previewWindow.focus()
-      return
-    }
-    previewWindow = createToolWindow('Local Preview', '/preview', 900, 600)
-  })
-
-  ipcMain.handle('window:open-cotf-server', async () => {
-    if (cotfServerWindow && !cotfServerWindow.isDestroyed()) {
-      cotfServerWindow.focus()
-      return
-    }
-    cotfServerWindow = createToolWindow('COTF Server', '/cotf-server', 760, 460)
-  })
-
-  ipcMain.handle('window:open-cotf-client', async () => {
-    if (cotfClientWindow && !cotfClientWindow.isDestroyed()) {
-      cotfClientWindow.focus()
-      return
-    }
-    cotfClientWindow = createToolWindow('COTF Client', '/cotf-client', 760, 620)
-  })
-
-  ipcMain.handle('window:open-pull-logs', async () => {
-    if (pullLogsWindow && !pullLogsWindow.isDestroyed()) {
-      pullLogsWindow.focus()
-      return
-    }
-    pullLogsWindow = createToolWindow('Pull Logs', '/pull-logs', 760, 420)
-  })
-  ipcMain.handle('window:open-auto-test', async () => {
-    if (autoTestWindow && !autoTestWindow.isDestroyed()) {
-      autoTestWindow.focus()
-      return
-    }
-    autoTestWindow = createToolWindow('Auto Test', '/auto-test', 940, 700)
-  })
-  ipcMain.handle('window:open-texture-memory', async () => {
-    if (textureMemoryWindow && !textureMemoryWindow.isDestroyed()) {
-      textureMemoryWindow.focus()
-      return
-    }
-    textureMemoryWindow = createToolWindow('Texture Memory Usage', '/texture-memory', 1280, 760)
-  })
-  ipcMain.handle('window:open-static-mesh-memory', async () => {
-    if (staticMeshMemoryWindow && !staticMeshMemoryWindow.isDestroyed()) {
-      staticMeshMemoryWindow.focus()
-      return
-    }
-    staticMeshMemoryWindow = createToolWindow('Static Mesh Memory Usage', '/static-mesh-memory', 1180, 720)
-  })
-
-  ipcMain.handle('window:open-skeletal-mesh-memory', async () => {
-    if (skeletalMeshMemoryWindow && !skeletalMeshMemoryWindow.isDestroyed()) {
-      skeletalMeshMemoryWindow.focus()
-      return
-    }
-    skeletalMeshMemoryWindow = createToolWindow('Skeletal Mesh Memory Usage', '/skeletal-mesh-memory', 1180, 720)
-  })
-
-  ipcMain.handle('window:open-static-mesh-component-memory', async () => {
-    if (staticMeshComponentMemoryWindow && !staticMeshComponentMemoryWindow.isDestroyed()) {
-      staticMeshComponentMemoryWindow.focus()
-      return
-    }
-    staticMeshComponentMemoryWindow = createToolWindow(
-      'Static Mesh Component Memory Usage',
-      '/static-mesh-component-memory',
-      1280,
-      760,
-    )
-  })
-
-  ipcMain.handle('window:open-settings', async () => {
-    if (settingsWindow && !settingsWindow.isDestroyed()) {
-      settingsWindow.focus()
-      return
-    }
-    settingsWindow = createToolWindow('Settings', '/settings', 820, 420)
-  })
-  ipcMain.handle('window:open-pso-dump', async () => {
-    if (psoDumpWindow && !psoDumpWindow.isDestroyed()) {
-      psoDumpWindow.focus()
-      return
-    }
-    psoDumpWindow = createToolWindow('PSO Dump', '/pso-dump', 1260, 800)
-  })
-  ipcMain.handle('window:open-remote-command', async () => {
-    if (remoteCommandWindow && !remoteCommandWindow.isDestroyed()) {
-      remoteCommandWindow.focus()
-      return
-    }
-    remoteCommandWindow = createToolWindow('Remote Command Line', '/remote-command', 820, 520)
-  })
-  ipcMain.handle('window:open-niagara-debugger', async () => {
-    if (niagaraDebuggerWindow && !niagaraDebuggerWindow.isDestroyed()) {
-      niagaraDebuggerWindow.focus()
-      return
-    }
-    niagaraDebuggerWindow = createToolWindow('Niagara Debugger', '/niagara-debugger', 920, 760)
-  })
-  ipcMain.handle('window:open-command-palette-2', async () => {
-    if (commandPalette2Window && !commandPalette2Window.isDestroyed()) {
-      commandPalette2Window.focus()
-      return
-    }
-    commandPalette2Window = createToolWindow('Command Palette 2', '/palette-2', 1080, 760)
+  ipcMain.handle('window:open', async (_event, key: string) => {
+    if (isToolWindowKey(key)) openToolWindow(key)
   })
 }
 
 // ── App Lifecycle ─────────────────────────────────────────
 
 app.whenReady().then(() => {
+  nativeTheme.themeSource = 'dark' // Matches the native title bar to the UI.
   setupIpcHandlers()
   createMainWindow()
+  try {
+    ensureRunner() // Resume enabled schedules after a reboot.
+  } catch {
+    // The Scheduler window reports unreadable schedule files.
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

@@ -22,7 +22,6 @@ export function useConfigSync() {
           await window.electronAPI.configSave({
             columns: columns.filter((c) => c.id !== 'message'),
             logLevels: config.logLevels,
-            launchActivity: config.launchActivity,
             processFilter,
             scrollLock,
             launchParameters: config.launchParameters,
@@ -57,7 +56,6 @@ export function useConfigSync() {
       window.electronAPI.configSave({
         columns: columns.filter((c) => c.id !== 'message'),
         logLevels: config.logLevels,
-        launchActivity: config.launchActivity,
         processFilter,
         scrollLock,
         launchParameters: config.launchParameters,

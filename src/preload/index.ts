@@ -44,35 +44,41 @@ const electronAPI = {
   configLoad: () => ipcRenderer.invoke('config:load'),
   configSave: (config: Record<string, unknown>) => ipcRenderer.invoke('config:save', config),
 
+  // Profiles
+  loadProfiles: () => ipcRenderer.invoke('profiles:load'),
+  saveProfile: (profile: Record<string, unknown>) => ipcRenderer.invoke('profiles:save', profile),
+  deleteProfile: (id: string) => ipcRenderer.invoke('profiles:delete', id),
+  activateProfile: (id: string) => ipcRenderer.invoke('profiles:activate', id),
+  detectWorkspace: (workspaceRoot: string) => ipcRenderer.invoke('profiles:detect', workspaceRoot),
+  selectPath: (picker: string, currentPath: string) =>
+    ipcRenderer.invoke('profiles:select-path', picker, currentPath),
+  onProfilesChanged: (callback: (state: unknown) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, state: unknown) => callback(state)
+    ipcRenderer.on('profiles:changed', handler)
+    return () => ipcRenderer.removeListener('profiles:changed', handler)
+  },
+
+  // Scheduler
+  listSchedules: () => ipcRenderer.invoke('schedules:list'),
+  saveSchedule: (schedule: Record<string, unknown>) => ipcRenderer.invoke('schedules:save', schedule),
+  deleteSchedule: (id: string) => ipcRenderer.invoke('schedules:delete', id),
+
+  // AI integration
+  getAiInfo: () => ipcRenderer.invoke('ai:info'),
+  copyText: (text: string) => ipcRenderer.invoke('clipboard:write', text),
+
   // Windows
-  openCaptureWindow: () => ipcRenderer.invoke('window:open-capture'),
-  openPaletteWindow: () => ipcRenderer.invoke('window:open-palette'),
-  openPreviewWindow: () => ipcRenderer.invoke('window:open-preview'),
-  openCotfServerWindow: () => ipcRenderer.invoke('window:open-cotf-server'),
-  openCotfClientWindow: () => ipcRenderer.invoke('window:open-cotf-client'),
-  openPullLogsWindow: () => ipcRenderer.invoke('window:open-pull-logs'),
-  openAutoTestWindow: () => ipcRenderer.invoke('window:open-auto-test'),
-  openTextureMemoryWindow: () => ipcRenderer.invoke('window:open-texture-memory'),
-  openStaticMeshMemoryWindow: () => ipcRenderer.invoke('window:open-static-mesh-memory'),
-  openSkeletalMeshMemoryWindow: () => ipcRenderer.invoke('window:open-skeletal-mesh-memory'),
-  openStaticMeshComponentMemoryWindow: () => ipcRenderer.invoke('window:open-static-mesh-component-memory'),
-  openSettingsWindow: () => ipcRenderer.invoke('window:open-settings'),
-  openPsoDumpWindow: () => ipcRenderer.invoke('window:open-pso-dump'),
-  openRemoteCommandWindow: () => ipcRenderer.invoke('window:open-remote-command'),
-  openNiagaraDebuggerWindow: () => ipcRenderer.invoke('window:open-niagara-debugger'),
-  openCommandPalette2Window: () => ipcRenderer.invoke('window:open-command-palette-2'),
+  openWindow: (key: string) => ipcRenderer.invoke('window:open', key),
   launchCotfServer: (config: Record<string, unknown>) =>
     ipcRenderer.invoke('cotf:launch-server', config),
   pullLogs: (config: Record<string, unknown>) => ipcRenderer.invoke('logs:pull', config),
-  openAutoTestCsv: () => ipcRenderer.invoke('autotest:open-csv'),
+  openAutoTestCsv: (scriptsDir: string) => ipcRenderer.invoke('autotest:open-csv', scriptsDir),
   runAutoTestCommand: (command: string, deviceSerial?: string | null) =>
     ipcRenderer.invoke('autotest:run-command', command, deviceSerial),
   openTextureMemreport: () => ipcRenderer.invoke('texture-memory:open-report'),
   captureTextureMemreport: () => ipcRenderer.invoke('texture-memory:capture'),
   openObjectMemreport: (kind: string) => ipcRenderer.invoke('object-memory:open-report', kind),
   captureObjectMemreport: (kind: string) => ipcRenderer.invoke('object-memory:capture', kind),
-  selectSettingsFile: (kind: string) => ipcRenderer.invoke('settings:select-file', kind),
-  selectPsoDumpPath: (kind: string) => ipcRenderer.invoke('pso-dump:select-path', kind),
   runPsoDump: (config: Record<string, unknown>) => ipcRenderer.invoke('pso-dump:run', config),
   loadPsoDumpCsv: () => ipcRenderer.invoke('pso-dump:load-csv'),
   translatePsoDump: (pipelineCsvPath: string) => ipcRenderer.invoke('pso-dump:translate', pipelineCsvPath),

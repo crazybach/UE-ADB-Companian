@@ -1,8 +1,5 @@
 import {
   DEFAULT_ADVANCED_LAUNCH_CONFIG,
-  DEFAULT_ADVANCED_LAUNCH_ACTIVITY,
-  DEFAULT_ADVANCED_LAUNCH_INJECT_PATH,
-  DEFAULT_ADVANCED_LAUNCH_PROJECT,
   type AdvancedLaunchConfig,
   type AdvancedLaunchRow,
 } from '../types/config'
@@ -43,24 +40,12 @@ function mergeRows(
   return merged.length > 0 ? merged : cloneRows(defaultRows)
 }
 
-export function mergeAdvancedLaunchConfig(
-  saved: unknown,
-  fallbackActivity = DEFAULT_ADVANCED_LAUNCH_ACTIVITY,
-): AdvancedLaunchConfig {
+export function mergeAdvancedLaunchConfig(saved: unknown): AdvancedLaunchConfig {
   const savedConfig = saved && typeof saved === 'object'
     ? saved as Partial<Record<keyof AdvancedLaunchConfig, unknown>>
     : {}
 
-  const activity =
-    typeof savedConfig.activity === 'string' && savedConfig.activity.trim()
-      ? savedConfig.activity
-      : fallbackActivity
-
   return {
-    activity,
-    injectPath: typeof savedConfig.injectPath === 'string' && savedConfig.injectPath.trim()
-      ? savedConfig.injectPath
-      : DEFAULT_ADVANCED_LAUNCH_INJECT_PATH,
     direct: mergeRows(savedConfig.direct, DEFAULT_ADVANCED_LAUNCH_CONFIG.direct),
     execCmds: mergeRows(savedConfig.execCmds, DEFAULT_ADVANCED_LAUNCH_CONFIG.execCmds),
     dpcvars: mergeRows(savedConfig.dpcvars, DEFAULT_ADVANCED_LAUNCH_CONFIG.dpcvars),
@@ -103,7 +88,7 @@ function quoteCommandLineValue(value: string): string {
 
 export function buildUECommandLineContent(
   config: Pick<AdvancedLaunchConfig, AdvancedLaunchCategory>,
-  project = DEFAULT_ADVANCED_LAUNCH_PROJECT,
+  project: string,
 ): string {
   const execValues = enabledValues(config.execCmds)
   const dpcvarValues = enabledValues(config.dpcvars)

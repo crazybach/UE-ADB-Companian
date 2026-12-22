@@ -22,3 +22,5 @@ extraResources:
     to: data
   - from: autotestscripts
     to: autotestscripts
+  - from: .claude/skills
+    to: skills

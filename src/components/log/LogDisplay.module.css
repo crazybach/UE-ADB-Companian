@@ -22,7 +22,7 @@
 
 .logRow {
   white-space: pre;
-  font-family: var(--font-family);
+  font-family: var(--font-mono);
   font-size: var(--font-size);
   line-height: 18px;
   padding: 0 4px;

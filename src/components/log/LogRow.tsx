@@ -14,18 +14,18 @@ interface LogRowProps {
 }
 
 const UE_LEVEL_COLORS: Record<string, string> = {
-  Error: '#f44747',
-  Warning: '#dcdcaa',
-  Info: '#4ec9b0',
-  Debug: '#569cd6',
-  Verbose: '#b0b0b0',
-  Fatal: '#ff6b6b',
+  Error: '#f7707a',
+  Warning: '#e5c07b',
+  Info: '#5fc4a6',
+  Debug: '#6cb0f5',
+  Verbose: '#a8adb5',
+  Fatal: '#ff5fa2',
 }
 
 export default memo(function LogRow({ line, columns }: LogRowProps) {
   const entry = parseLogEntry(line)
   const levelChar = extractLogLevel(line)
-  const color = LOG_LEVEL_COLORS[levelChar] || '#d4d4d4'
+  const color = LOG_LEVEL_COLORS[levelChar] || '#dfe1e5'
   const ueLevel = extractUeLevel(entry)
   const formatted = formatLogEntry(entry, columns)
 
@@ -39,7 +39,7 @@ export default memo(function LogRow({ line, columns }: LogRowProps) {
 
   // App logs in gray
   if (line.startsWith('[APP]')) {
-    style = { color: '#858585' }
+    style = { color: '#9198a1' }
   }
 
   return <span style={style}>{formatted}</span>

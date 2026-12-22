@@ -1,10 +1,14 @@
 import { useCallback, useState } from 'react'
 import CommandSection from '../command/CommandSection'
+import ToolHeader from '../common/ToolHeader'
+import { useProfileForm } from '../../hooks/use-profiles'
 import styles from './RemoteCommandScreen.module.css'
 
+const PROFILE_FIELDS = ['deviceIp', 'devicePort'] as const
+
 export default function RemoteCommandScreen() {
-  const [host, setHost] = useState('')
-  const [port, setPort] = useState('24002')
+  const form = useProfileForm(PROFILE_FIELDS)
+  const { deviceIp: host, devicePort: port } = form.values
   const [sending, setSending] = useState(false)
   const [result, setResult] = useState<RemoteCommandResult | null>(null)
 
@@ -26,7 +30,7 @@ export default function RemoteCommandScreen() {
 
   return (
     <div className={styles.container}>
-      <header className={styles.header}>Remote Command Line</header>
+      <ToolHeader title="Remote Command Line" form={form} />
 
       <section className={styles.connectionBar}>
         <label className={styles.hostField}>
@@ -34,7 +38,7 @@ export default function RemoteCommandScreen() {
           <input
             type="text"
             value={host}
-            onChange={(event) => setHost(event.target.value)}
+            onChange={(event) => form.setValue('deviceIp', event.target.value)}
             placeholder="10.183.74.103"
             spellCheck={false}
           />
@@ -45,7 +49,7 @@ export default function RemoteCommandScreen() {
             type="text"
             inputMode="numeric"
             value={port}
-            onChange={(event) => setPort(event.target.value)}
+            onChange={(event) => form.setValue('devicePort', event.target.value)}
             spellCheck={false}
           />
         </label>

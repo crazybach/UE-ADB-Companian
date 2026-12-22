@@ -2,6 +2,7 @@ import { spawn, exec, ChildProcess } from 'child_process'
 import { EventEmitter } from 'events'
 import path from 'path'
 import fs from 'fs'
+import { sendConsoleCommand } from '../../core/adb'
 import { formatLaunchCommand } from '../../services/advanced-launch'
 
 export interface AdbResult<T = void> {
@@ -80,17 +81,10 @@ export class AdbManager extends EventEmitter {
   }
 
   sendCommand(cmd: string, deviceSerial = this.deviceSerial): Promise<AdbResult> {
-    if (!cmd.trim()) {
-      return Promise.resolve({ success: false, error: 'Empty command' })
-    }
-    const adbCmd = this.targetCommand(
-      `shell "am broadcast -a android.intent.action.RUN -e cmd '${cmd}'"`,
-      deviceSerial,
+    return sendConsoleCommand(cmd, deviceSerial).then(
+      () => ({ success: true }),
+      (error: Error) => ({ success: false, error: error.message }),
     )
-    return this.execCommandWithOutput(adbCmd).then((r) => ({
-      success: r.success,
-      error: r.error,
-    }))
   }
 
   startLogcat(): void {
@@ -268,6 +262,10 @@ export class AdbManager extends EventEmitter {
 
     if (!result.success) {
       return { success: false, error: result.error }
+    }
+    // `am start` exits with 0 even when the activity does not exist.
+    if (/^Error\b/m.test(result.data || '')) {
+      return { success: false, error: result.data }
     }
 
     // Try to extract PID from output

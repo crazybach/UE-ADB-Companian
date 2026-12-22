@@ -13,6 +13,7 @@ import SettingsScreen from './components/screens/SettingsScreen'
 import PsoDumpScreen from './components/screens/PsoDumpScreen'
 import RemoteCommandScreen from './components/screens/RemoteCommandScreen'
 import NiagaraDebuggerScreen from './components/screens/NiagaraDebuggerScreen'
+import SchedulerScreen from './components/screens/SchedulerScreen'
 import CommandPalette2Screen from './components/screens/CommandPalette2Screen'
 
 export default function App() {
@@ -27,7 +28,7 @@ export default function App() {
         <Route path="/cotf-client" element={<CotfClientScreen />} />
         <Route path="/pull-logs" element={<PullLogsScreen />} />
         <Route path="/auto-test" element={<AutoTestScreen />} />
-        <Route path="/remote-auto-test" element={<AutoTestScreen />} />
+        <Route path="/scheduler" element={<SchedulerScreen />} />
         <Route path="/texture-memory" element={<TextureMemoryScreen />} />
         <Route path="/static-mesh-memory" element={<ObjectMemoryScreen kind="static-mesh" />} />
         <Route path="/skeletal-mesh-memory" element={<ObjectMemoryScreen kind="skeletal-mesh" />} />

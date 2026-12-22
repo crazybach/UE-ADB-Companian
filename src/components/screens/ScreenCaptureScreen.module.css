@@ -18,11 +18,18 @@
   background: var(--btn-bg);
   color: var(--btn-fg);
   padding: 4px 12px;
-  border-radius: 3px;
+  border-radius: var(--radius);
   font-size: var(--font-size);
 }
 .captureBtn:hover, .refreshBtn:hover {
   background: var(--btn-bg-hover);
+}
+.refreshBtn {
+  background: var(--bg-input);
+  color: var(--fg-primary);
+}
+.refreshBtn:hover {
+  background: var(--bg-hover);
 }
 .captureBtn:disabled {
   opacity: 0.5;
@@ -32,7 +39,7 @@
   display: flex;
   gap: 2px;
   background: var(--bg-input);
-  border-radius: 3px;
+  border-radius: var(--radius);
   overflow: hidden;
 }
 
@@ -133,4 +140,7 @@
 .noSelection, .empty {
   color: var(--fg-muted);
   font-size: var(--font-size);
+}
+.empty {
+  padding: 12px;
 }

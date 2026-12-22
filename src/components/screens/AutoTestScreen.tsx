@@ -5,6 +5,8 @@ import {
   saveAutoTestCheckpoint,
   type AutoTestCheckpointScope,
 } from '../../services/auto-test-checkpoint'
+import ToolHeader from '../common/ToolHeader'
+import { useProfileForm } from '../../hooks/use-profiles'
 import styles from './AutoTestScreen.module.css'
 
 interface AutoTestUiRow extends AutoTestRow {
@@ -12,10 +14,12 @@ interface AutoTestUiRow extends AutoTestRow {
   status: 'pending' | 'success' | 'failed'
 }
 
+const PROFILE_FIELDS = ['deviceIp', 'devicePort', 'scriptsDir'] as const
+
 export default function AutoTestScreen() {
   const [connectionMode, setConnectionMode] = useState<'adb' | 'wifi'>('adb')
-  const [host, setHost] = useState('')
-  const [port, setPort] = useState('24002')
+  const form = useProfileForm(PROFILE_FIELDS)
+  const { deviceIp: host, devicePort: port } = form.values
   const [filePath, setFilePath] = useState('')
   const [rows, setRows] = useState<AutoTestUiRow[]>([])
   const [running, setRunning] = useState(false)
@@ -67,7 +71,7 @@ export default function AutoTestScreen() {
     setStatusText('Opening CSV...')
 
     try {
-      const result = await window.electronAPI.openAutoTestCsv()
+      const result = await window.electronAPI.openAutoTestCsv(form.values.scriptsDir)
       if (result.canceled) {
         setStatusText(filePath ? 'CSV load canceled.' : 'No CSV loaded.')
         return
@@ -106,7 +110,7 @@ export default function AutoTestScreen() {
     } catch (error) {
       setStatusText(error instanceof Error ? error.message : 'Failed to open CSV.')
     }
-  }, [checkpointScope, filePath, running])
+  }, [checkpointScope, filePath, form.values.scriptsDir, running])
 
   const handleConnectionModeChange = useCallback((mode: 'adb' | 'wifi') => {
     if (running || mode === connectionMode) return
@@ -242,7 +246,7 @@ export default function AutoTestScreen() {
 
   return (
     <div className={styles.container}>
-      <div className={styles.header}>Auto Test</div>
+      <ToolHeader title="Auto Test" form={form} />
 
       <section className={styles.connectionSection}>
         <div className={styles.sectionTitle}>Connection Mode</div>
@@ -269,7 +273,7 @@ export default function AutoTestScreen() {
             <span>Device IP</span>
             <input
               value={host}
-              onChange={(event) => setHost(event.target.value)}
+              onChange={(event) => form.setValue('deviceIp', event.target.value)}
               placeholder="10.183.74.103"
               disabled={running || connectionMode === 'adb'}
               spellCheck={false}
@@ -279,7 +283,7 @@ export default function AutoTestScreen() {
             <span>Port</span>
             <input
               value={port}
-              onChange={(event) => setPort(event.target.value)}
+              onChange={(event) => form.setValue('devicePort', event.target.value)}
               inputMode="numeric"
               disabled={running || connectionMode === 'adb'}
               spellCheck={false}

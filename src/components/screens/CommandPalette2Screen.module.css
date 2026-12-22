@@ -7,15 +7,6 @@
   background: var(--bg-primary);
 }
 
-.header {
-  flex: none;
-  padding: 8px 12px;
-  color: var(--fg-bright);
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-primary);
-  font-weight: 600;
-}
-
 .content {
   flex: 1;
   min-height: 0;
@@ -32,7 +23,7 @@
 
 .sectionTitle {
   margin-bottom: 10px;
-  color: var(--log-info);
+  color: var(--fg-secondary);
   font-size: var(--font-size-sm);
   font-weight: 600;
 }
@@ -58,7 +49,7 @@
 .portField input {
   width: 100%;
   height: var(--input-height);
-  border-radius: 3px;
+  border-radius: var(--radius);
 }
 
 .segmented { display: flex; height: var(--input-height); }
@@ -72,8 +63,8 @@
   border-radius: 0;
 }
 
-.segmented button:first-child { border-radius: 3px 0 0 3px; }
-.segmented button:last-child { border-radius: 0 3px 3px 0; }
+.segmented button:first-child { border-radius: var(--radius) 0 0 3px; }
+.segmented button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
 .segmented button + button { border-left: 0; }
 .segmented .activeSegment { color: var(--btn-fg); background: var(--btn-bg); }
 

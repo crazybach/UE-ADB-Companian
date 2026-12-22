@@ -1,8 +1,4 @@
-import { useState, useCallback } from 'react'
-import MenuBar from '../layout/MenuBar'
 import MainLayout from '../layout/MainLayout'
-import PackageSelectDialog from '../dialogs/PackageSelectDialog'
-import ActivitySelectDialog from '../dialogs/ActivitySelectDialog'
 import { useLogStream } from '../../hooks/use-log-stream'
 import { useConfig } from '../../hooks/use-config'
 import { useConfigSync } from '../../hooks/use-config-sync'
@@ -14,43 +10,5 @@ export default function MainScreen() {
   useConfigSync()
   useConnectionMonitor()
 
-  const [packageDialogOpen, setPackageDialogOpen] = useState(false)
-  const [activityDialogOpen, setActivityDialogOpen] = useState(false)
-  const [selectedPackage, setSelectedPackage] = useState('')
-  const [selectedActivity, setSelectedActivity] = useState('')
-
-  const handleOpenClick = useCallback(() => {
-    setPackageDialogOpen(true)
-  }, [])
-
-  const handlePackageSelect = useCallback((pkg: string) => {
-    setSelectedPackage(pkg)
-    setPackageDialogOpen(false)
-    setActivityDialogOpen(true)
-  }, [])
-
-  const handleActivitySelect = useCallback((activity: string) => {
-    setSelectedActivity(activity)
-    setActivityDialogOpen(false)
-  }, [])
-
-  return (
-    <>
-      <MenuBar />
-      <MainLayout onOpenClick={handleOpenClick} selectedActivity={selectedActivity} />
-      {packageDialogOpen && (
-        <PackageSelectDialog
-          onSelect={handlePackageSelect}
-          onClose={() => setPackageDialogOpen(false)}
-        />
-      )}
-      {activityDialogOpen && (
-        <ActivitySelectDialog
-          packageName={selectedPackage}
-          onSelect={handleActivitySelect}
-          onClose={() => setActivityDialogOpen(false)}
-        />
-      )}
-    </>
-  )
+  return <MainLayout />
 }

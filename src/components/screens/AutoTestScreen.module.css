@@ -5,14 +5,6 @@
   background: var(--bg-primary);
 }
 
-.header {
-  padding: 8px 12px;
-  font-weight: 600;
-  color: var(--fg-bright);
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-primary);
-}
-
 .connectionSection {
   flex: none;
   padding: 10px 12px;
@@ -22,7 +14,7 @@
 
 .sectionTitle {
   margin-bottom: 8px;
-  color: var(--log-info);
+  color: var(--fg-secondary);
   font-size: var(--font-size-sm);
   font-weight: 600;
 }
@@ -48,7 +40,7 @@
 .portField input {
   width: 100%;
   height: var(--input-height);
-  border-radius: 3px;
+  border-radius: var(--radius);
 }
 
 .segmented {
@@ -65,8 +57,8 @@
   border-radius: 0;
 }
 
-.segmented button:first-child { border-radius: 3px 0 0 3px; }
-.segmented button:last-child { border-radius: 0 3px 3px 0; }
+.segmented button:first-child { border-radius: var(--radius) 0 0 3px; }
+.segmented button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
 .segmented button + button { border-left: 0; }
 .segmented .activeSegment { color: var(--btn-fg); background: var(--btn-bg); }
 
@@ -86,7 +78,7 @@
   background: var(--bg-primary);
   color: var(--fg-primary);
   border: 1px solid var(--border-primary);
-  border-radius: 3px;
+  border-radius: var(--radius);
   padding: 4px 8px;
   font-size: var(--font-size-sm);
 }
@@ -94,7 +86,7 @@
 .secondaryBtn,
 .startBtn {
   height: var(--input-height);
-  border-radius: 3px;
+  border-radius: var(--radius);
   font-size: var(--font-size-sm);
   padding: 3px 16px;
 }
@@ -145,7 +137,7 @@
   top: 0;
   z-index: 1;
   background: var(--bg-secondary);
-  color: var(--log-info);
+  color: var(--fg-secondary);
   border-bottom: 1px solid var(--border-primary);
   text-align: left;
   padding: 6px 8px;

@@ -1,137 +1,147 @@
-.container {
-  height: 100%;
+.shell {
   display: flex;
-  flex-direction: column;
-  background: var(--bg-primary);
+  height: 100%;
 }
 
-.header {
-  padding: 8px 12px;
-  color: var(--fg-bright);
-  font-weight: 600;
+.nav {
+  flex: none;
+  width: 212px;
+  overflow-y: auto;
+  padding: 12px 8px;
   background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-primary);
-}
-
-.loading {
-  padding: 20px;
-  color: var(--fg-muted);
-}
-
-.content {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 12px;
-}
-
-.table {
-  min-width: 620px;
-  border: 1px solid var(--border-primary);
-}
-
-.row {
-  display: grid;
-  grid-template-columns: 190px minmax(0, 1fr) 76px;
-  min-height: 42px;
-  border-bottom: 1px solid var(--border-primary);
-}
-
-.row:last-child {
-  border-bottom: none;
-}
-
-.row > * {
-  min-width: 0;
-  padding: 7px 8px;
   border-right: 1px solid var(--border-primary);
 }
 
-.row > *:last-child {
-  border-right: none;
-}
-
-.row label {
-  display: flex;
-  align-items: center;
-  color: var(--log-info);
+.nav h1 {
+  padding: 0 8px;
+  color: var(--fg-bright);
+  font-size: 14px;
   font-weight: 600;
-  font-size: var(--font-size-sm);
 }
 
-.row input {
-  align-self: center;
-  width: 100%;
-  height: var(--input-height);
-  min-width: 0;
-  padding: 4px 7px;
-  border-radius: 3px;
-  background: var(--bg-input);
-  color: var(--fg-primary);
-  font-size: var(--font-size-sm);
-}
-
-.row button {
-  align-self: center;
-  height: var(--input-height);
-  padding: 3px 8px;
-  border: 1px solid var(--border-primary);
-  border-radius: 3px;
-  color: var(--fg-primary);
-  background: var(--bg-tertiary);
-}
-
-.row button:hover {
-  background: var(--bg-hover);
-}
-
-.tableHeader {
-  min-height: 29px;
+.nav h2 {
+  padding: 16px 8px 4px;
   color: var(--fg-muted);
-  background: var(--bg-secondary);
-  font-size: 10px;
-  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 600;
 }
 
-.tableHeader > * {
-  display: flex;
-  align-items: center;
-}
-
-.footer {
+.navItem,
+.selected {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  min-height: 44px;
-  padding: 8px 12px;
-  background: var(--bg-secondary);
-  border-top: 1px solid var(--border-primary);
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 8px;
+  color: var(--fg-primary);
+  background: none;
+  border-radius: var(--radius);
+  text-align: left;
 }
 
-.status {
-  min-width: 0;
-  color: var(--fg-muted);
-  font-size: var(--font-size-sm);
+.navItem:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.selected {
+  color: var(--fg-bright);
+  background: var(--bg-active);
+}
+
+.navItem span,
+.selected span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.saveButton {
+.nav em {
+  color: var(--log-info);
+  font-size: 11px;
+  font-style: normal;
+}
+
+.panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.profileHeader {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-primary);
+}
+
+.profileHeader .name {
+  flex: 1;
+  min-width: 0;
   height: var(--input-height);
-  min-width: 84px;
-  padding: 3px 16px;
-  border-radius: 3px;
-  color: var(--btn-fg);
-  background: var(--btn-bg);
+  color: var(--fg-bright);
+  font-weight: 600;
 }
 
-.saveButton:hover:not(:disabled) {
-  background: var(--btn-bg-hover);
+.group {
+  margin-bottom: 24px;
 }
 
-.saveButton:disabled {
+.groupHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.groupHeader h3 {
+  color: var(--fg-bright);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.groupHeader p {
   color: var(--fg-muted);
-  cursor: default;
+  font-size: var(--font-size-sm);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.row > label {
+  padding-top: 5px;
+  color: var(--fg-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.row small {
+  display: block;
+  margin-top: 3px;
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+
+.failed {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--log-error);
+  font-size: var(--font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
 }

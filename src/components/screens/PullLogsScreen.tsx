@@ -1,83 +1,30 @@
-import { useEffect, useState } from 'react'
-import {
-  DEFAULT_PULL_LOGS_CONFIG,
-  type AppConfig,
-  type PullLogsConfig,
-} from '../../types/config'
-import styles from './PullLogsScreen.module.css'
+import { useState } from 'react'
+import { useProfileForm } from '../../hooks/use-profiles'
+import PathInput from '../common/PathInput'
+import ResultBlock from '../common/ResultBlock'
+import ToolHeader from '../common/ToolHeader'
+import styles from '../common/tool.module.css'
 
-type FieldName = keyof PullLogsConfig
+const FIELDS = ['androidSavedPath', 'pullDestinationDir'] as const
 
 export default function PullLogsScreen() {
-  const [config, setConfig] = useState<PullLogsConfig>(DEFAULT_PULL_LOGS_CONFIG)
-  const [loaded, setLoaded] = useState(false)
+  const form = useProfileForm(FIELDS)
+  const { values, setValue } = form
   const [pulling, setPulling] = useState(false)
   const [error, setError] = useState('')
-  const [destinationPath, setDestinationPath] = useState('')
-  const [lastCommand, setLastCommand] = useState('')
-  const [output, setOutput] = useState('')
-
-  useEffect(() => {
-    let cancelled = false
-
-    async function loadConfig() {
-      try {
-        const saved = await window.electronAPI.configLoad() as Partial<AppConfig>
-        if (!cancelled) {
-          setConfig({
-            ...DEFAULT_PULL_LOGS_CONFIG,
-            ...saved.pullLogs,
-          })
-        }
-      } catch {
-        if (!cancelled) {
-          setConfig(DEFAULT_PULL_LOGS_CONFIG)
-        }
-      } finally {
-        if (!cancelled) setLoaded(true)
-      }
-    }
-
-    loadConfig()
-
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  const handleChange = (field: FieldName, value: string) => {
-    setConfig((current) => ({
-      ...current,
-      [field]: value,
-    }))
-  }
+  const [result, setResult] = useState<PullLogsResult['data']>()
 
   const handlePull = async () => {
     setPulling(true)
     setError('')
-    setDestinationPath('')
-    setLastCommand('')
-    setOutput('')
-
+    setResult(undefined)
     try {
-      await window.electronAPI.configSave({ pullLogs: config })
-      const result = await window.electronAPI.pullLogs(config)
-
-      if (!result.success) {
-        setError(result.error || 'Failed to pull logs.')
-        setDestinationPath(result.data?.destinationPath || '')
-        setLastCommand(result.data?.command || '')
-        setOutput([result.data?.stdout, result.data?.stderr].filter(Boolean).join('\n'))
-        return
-      }
-
-      const explorerError = result.data?.explorerError
-        ? `Explorer: ${result.data.explorerError}`
-        : ''
-
-      setDestinationPath(result.data?.destinationPath || '')
-      setLastCommand(result.data?.command || '')
-      setOutput([result.data?.stdout, result.data?.stderr, explorerError].filter(Boolean).join('\n'))
+      const response = await window.electronAPI.pullLogs({
+        androidSavedPath: values.androidSavedPath,
+        destinationDir: values.pullDestinationDir,
+      })
+      setResult(response.data)
+      if (!response.success) setError(response.error || 'Failed to pull logs.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to pull logs.')
     } finally {
@@ -85,71 +32,34 @@ export default function PullLogsScreen() {
     }
   }
 
-  if (!loaded) {
-    return (
-      <div className={styles.container}>
-        <div className={styles.header}>Pull Logs</div>
-        <div className={styles.loading}>Loading...</div>
-      </div>
-    )
-  }
+  const output = [
+    result?.stdout,
+    result?.stderr,
+    result?.explorerError && `Explorer: ${result.explorerError}`,
+  ].filter(Boolean).join('\n')
 
   return (
     <div className={styles.container}>
-      <div className={styles.header}>Pull Logs</div>
-
+      <ToolHeader title="Pull Logs" form={form} />
       <div className={styles.content}>
+        {error && <div className={styles.error} role="alert">{error}</div>}
         <label className={styles.field}>
-          <span>Android Saved Path</span>
-          <input
-            className={styles.input}
-            type="text"
-            value={config.androidSavedPath}
-            onChange={(event) => handleChange('androidSavedPath', event.target.value)}
-            spellCheck={false}
-          />
+          <span>Saved folder on device</span>
+          <PathInput value={values.androidSavedPath} onChange={(value) => setValue('androidSavedPath', value)} />
         </label>
-
         <label className={styles.field}>
-          <span>Destination Folder</span>
-          <input
-            className={styles.input}
-            type="text"
-            value={config.destinationDir}
-            onChange={(event) => handleChange('destinationDir', event.target.value)}
-            spellCheck={false}
-          />
+          <span>Destination folder</span>
+          <PathInput picker="directory" value={values.pullDestinationDir} onChange={(value) => setValue('pullDestinationDir', value)} />
         </label>
-
-        {error && <div className={styles.error}>{error}</div>}
-
-        {destinationPath && (
-          <div className={styles.result}>
-            <div className={styles.resultLabel}>Destination</div>
-            <div className={styles.resultValue}>{destinationPath}</div>
-          </div>
-        )}
-
-        {lastCommand && (
-          <div className={styles.result}>
-            <div className={styles.resultLabel}>Command</div>
-            <div className={styles.resultValue}>{lastCommand}</div>
-          </div>
-        )}
-
-        {output && (
-          <div className={styles.result}>
-            <div className={styles.resultLabel}>Output</div>
-            <pre className={styles.output}>{output}</pre>
-          </div>
-        )}
+        <ResultBlock label="Destination" value={result?.destinationPath} />
+        <ResultBlock label="Command" value={result?.command} />
+        <ResultBlock label="Output" value={output} />
       </div>
-
-      <div className={styles.footer}>
-        <button className={styles.pullBtn} onClick={handlePull} disabled={pulling}>
-          {pulling ? 'Pulling...' : 'Pull'}
+      <footer className={styles.footer}>
+        <button className={styles.primary} onClick={() => void handlePull()} disabled={pulling || !form.loaded} type="button">
+          {pulling ? 'Pulling...' : 'Pull logs'}
         </button>
-      </div>
+      </footer>
     </div>
   )
 }

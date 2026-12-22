@@ -116,7 +116,7 @@ export default function CommandSection({
 
   return (
     <div className={styles.row}>
-      <label className={styles.label}>Command:</label>
+      <label className={styles.label}>Command</label>
       <div className={styles.inputWrapper}>
         <input
           ref={inputRef}

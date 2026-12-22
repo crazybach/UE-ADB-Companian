@@ -45,11 +45,11 @@ export const LOG_LEVEL_NAMES: Record<LogLevel, string> = {
 }
 
 export const LOG_LEVEL_COLORS: Record<LogLevel, string> = {
-  V: '#b0b0b0',
-  D: '#569cd6',
-  I: '#4ec9b0',
-  W: '#dcdcaa',
-  E: '#f44747',
-  F: '#8b0000',
-  S: '#d4d4d4',
+  V: '#a8adb5',
+  D: '#6cb0f5',
+  I: '#5fc4a6',
+  W: '#e5c07b',
+  E: '#f7707a',
+  F: '#ff5fa2',
+  S: '#dfe1e5',
 }

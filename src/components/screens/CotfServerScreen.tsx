@@ -1,76 +1,32 @@
-import { useEffect, useState } from 'react'
-import {
-  DEFAULT_COTF_SERVER_CONFIG,
-  type AppConfig,
-  type CotfServerConfig,
-} from '../../types/config'
-import styles from './CotfServerScreen.module.css'
+import { useState } from 'react'
+import { useProfileForm } from '../../hooks/use-profiles'
+import PathInput from '../common/PathInput'
+import ResultBlock from '../common/ResultBlock'
+import ToolHeader from '../common/ToolHeader'
+import styles from '../common/tool.module.css'
 
-type FieldName = keyof CotfServerConfig
+const FIELDS = ['editorCommandLineExe', 'projectPath', 'cotfLogDir', 'cotfArgs'] as const
 
 export default function CotfServerScreen() {
-  const [config, setConfig] = useState<CotfServerConfig>(DEFAULT_COTF_SERVER_CONFIG)
-  const [loaded, setLoaded] = useState(false)
+  const form = useProfileForm(FIELDS)
+  const { values, setValue } = form
   const [launching, setLaunching] = useState(false)
   const [error, setError] = useState('')
-  const [lastAbslogPath, setLastAbslogPath] = useState('')
-  const [lastLauncherPath, setLastLauncherPath] = useState('')
-  const [lastCommand, setLastCommand] = useState('')
-
-  useEffect(() => {
-    let cancelled = false
-
-    async function loadConfig() {
-      try {
-        const saved = await window.electronAPI.configLoad() as Partial<AppConfig>
-        if (!cancelled) {
-          setConfig({
-            ...DEFAULT_COTF_SERVER_CONFIG,
-            ...saved.cotfServer,
-          })
-        }
-      } catch {
-        if (!cancelled) {
-          setConfig(DEFAULT_COTF_SERVER_CONFIG)
-        }
-      } finally {
-        if (!cancelled) setLoaded(true)
-      }
-    }
-
-    loadConfig()
-
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  const handleChange = (field: FieldName, value: string) => {
-    setConfig((current) => ({
-      ...current,
-      [field]: value,
-    }))
-  }
+  const [result, setResult] = useState<CotfLaunchResult['data']>()
 
   const handleLaunch = async () => {
     setLaunching(true)
     setError('')
-    setLastAbslogPath('')
-    setLastLauncherPath('')
-    setLastCommand('')
-
+    setResult(undefined)
     try {
-      await window.electronAPI.configSave({ cotfServer: config })
-      const result = await window.electronAPI.launchCotfServer(config)
-
-      if (!result.success) {
-        setError(result.error || 'Failed to launch COTF server.')
-        return
-      }
-
-      setLastAbslogPath(result.data?.abslogPath || '')
-      setLastLauncherPath(result.data?.launcherPath || '')
-      setLastCommand(result.data?.command || '')
+      const response = await window.electronAPI.launchCotfServer({
+        ueCmdBinary: values.editorCommandLineExe,
+        projectPath: values.projectPath,
+        abslogDir: values.cotfLogDir,
+        fixedArgs: values.cotfArgs,
+      })
+      if (response.success) setResult(response.data)
+      else setError(response.error || 'Failed to launch COTF server.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to launch COTF server.')
     } finally {
@@ -78,92 +34,41 @@ export default function CotfServerScreen() {
     }
   }
 
-  if (!loaded) {
-    return (
-      <div className={styles.container}>
-        <div className={styles.header}>COTF Server</div>
-        <div className={styles.loading}>Loading...</div>
-      </div>
-    )
-  }
-
   return (
     <div className={styles.container}>
-      <div className={styles.header}>COTF Server</div>
-
+      <ToolHeader title="COTF Server" form={form} />
       <div className={styles.content}>
+        {error && <div className={styles.error} role="alert">{error}</div>}
         <label className={styles.field}>
-          <span>UE Cmd Binary</span>
-          <input
-            className={styles.input}
-            type="text"
-            value={config.ueCmdBinary}
-            onChange={(event) => handleChange('ueCmdBinary', event.target.value)}
-            spellCheck={false}
-          />
+          <span>Editor command line EXE</span>
+          <PathInput picker="exe" value={values.editorCommandLineExe} onChange={(value) => setValue('editorCommandLineExe', value)} />
         </label>
-
         <label className={styles.field}>
-          <span>Project Path</span>
-          <input
-            className={styles.input}
-            type="text"
-            value={config.projectPath}
-            onChange={(event) => handleChange('projectPath', event.target.value)}
-            spellCheck={false}
-          />
+          <span>Project</span>
+          <PathInput picker="uproject" value={values.projectPath} onChange={(value) => setValue('projectPath', value)} />
         </label>
-
         <label className={styles.field}>
-          <span>Abslog Directory</span>
-          <input
-            className={styles.input}
-            type="text"
-            value={config.abslogDir}
-            onChange={(event) => handleChange('abslogDir', event.target.value)}
-            spellCheck={false}
-          />
+          <span>Log folder</span>
+          <PathInput picker="directory" value={values.cotfLogDir} onChange={(value) => setValue('cotfLogDir', value)} />
         </label>
-
         <label className={styles.field}>
-          <span>Fixed Arguments</span>
+          <span>Arguments</span>
           <textarea
-            className={`${styles.input} ${styles.argsInput}`}
-            value={config.fixedArgs}
-            onChange={(event) => handleChange('fixedArgs', event.target.value)}
+            className={styles.textarea}
+            value={values.cotfArgs}
+            onChange={(event) => setValue('cotfArgs', event.target.value)}
             spellCheck={false}
           />
         </label>
-
-        {error && <div className={styles.error}>{error}</div>}
-
-        {lastAbslogPath && (
-          <div className={styles.result}>
-            <div className={styles.resultLabel}>Log</div>
-            <div className={styles.resultValue}>{lastAbslogPath}</div>
-          </div>
-        )}
-
-        {lastLauncherPath && (
-          <div className={styles.result}>
-            <div className={styles.resultLabel}>Launcher</div>
-            <div className={styles.resultValue}>{lastLauncherPath}</div>
-          </div>
-        )}
-
-        {lastCommand && (
-          <div className={styles.result}>
-            <div className={styles.resultLabel}>Command</div>
-            <div className={styles.resultValue}>{lastCommand}</div>
-          </div>
-        )}
+        <ResultBlock label="Log" value={result?.abslogPath} />
+        <ResultBlock label="Launcher" value={result?.launcherPath} />
+        <ResultBlock label="Command" value={result?.command} />
       </div>
-
-      <div className={styles.footer}>
-        <button className={styles.launchBtn} onClick={handleLaunch} disabled={launching}>
-          {launching ? 'Launching...' : 'Launch'}
+      <footer className={styles.footer}>
+        <button className={styles.primary} onClick={() => void handleLaunch()} disabled={launching || !form.loaded} type="button">
+          {launching ? 'Launching...' : 'Launch server'}
         </button>
-      </div>
+      </footer>
     </div>
   )
 }

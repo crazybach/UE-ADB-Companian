@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react'
 import previewData from '../../data/ue_local_preview.json'
+import ToolHeader from '../common/ToolHeader'
 import styles from './LocalPreviewScreen.module.css'
 
 interface SelectItem {
@@ -34,7 +35,7 @@ export default function LocalPreviewScreen() {
 
   return (
     <div className={styles.container}>
-      <div className={styles.header}>Local Preview</div>
+      <ToolHeader title="Local Preview" />
       <div className={styles.content}>
         <div className={styles.section}>
           <div className={styles.sectionTitle}>Level</div>

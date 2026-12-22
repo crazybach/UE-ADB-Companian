@@ -1,5 +1,7 @@
 /// <reference types="vite/client" />
 
+declare const __APP_VERSION__: string
+
 declare module '*.module.css' {
   const classes: { readonly [key: string]: string }
   export default classes
@@ -21,14 +23,6 @@ interface CotfServerConfig {
   projectPath: string
   abslogDir: string
   fixedArgs: string
-}
-
-interface CotfClientConfig {
-  activity: string
-  project: string
-  filehostip: string
-  projects: string[]
-  filehostips: string[]
 }
 
 interface CotfLaunchResult {
@@ -56,20 +50,6 @@ interface PullLogsResult {
     stderr: string
     explorerError?: string
   }
-}
-
-interface AdvancedLaunchRow {
-  id: string
-  enabled: boolean
-  value: string
-}
-
-interface AdvancedLaunchConfig {
-  activity: string
-  injectPath: string
-  direct: AdvancedLaunchRow[]
-  execCmds: AdvancedLaunchRow[]
-  dpcvars: AdvancedLaunchRow[]
 }
 
 interface AdvancedLaunchInjectResult {
@@ -181,17 +161,32 @@ interface ObjectMemoryResult {
   error?: string
 }
 
-type SettingsFileKind = 'editor-exe' | 'editor-command-line-exe' | 'project'
-type PsoDumpPickerKind = 'pipeline-cache' | 'stable-key-file'
+type EnvProfile = import('./src/types/profile').EnvProfile
+type ProfileState = import('./src/types/profile').ProfileState
+type ProfilePicker = import('./src/types/profile').ProfilePicker
+type ActionResult<T = object> = ({ success: true } & T) | { success: false; error: string }
 
-interface SettingsFileResult {
+interface PathSelection {
   canceled: boolean
   path?: string
 }
 
-interface PsoDumpPathResult {
-  canceled: boolean
-  path?: string
+interface AiInfo {
+  command: string
+  args: string[]
+  env: Record<string, string>
+  cliAvailable: boolean
+  skillDir: string
+  configPath: string
+}
+
+interface ScheduleHistoryEntry {
+  schedule: string
+  device: string
+  startedAt: string
+  finishedAt: string
+  result: 'success' | 'failed' | 'cancelled'
+  error: string
 }
 
 interface PsoDumpRunResult {
@@ -256,28 +251,32 @@ interface ElectronAPI {
   getConnectionStatus: () => Promise<ConnectionStatusPayload>
   onConnectionStatus: (callback: (payload: ConnectionStatusPayload) => void) => () => void
 
-  configLoad: () => Promise<AppConfig>
-  configSave: (config: Partial<AppConfig>) => Promise<void>
+  configLoad: () => Promise<Partial<import('./src/types/config').AppConfig>>
+  configSave: (config: Partial<import('./src/types/config').AppConfig>) => Promise<void>
 
-  openCaptureWindow: () => Promise<void>
-  openPaletteWindow: () => Promise<void>
-  openPreviewWindow: () => Promise<void>
-  openCotfServerWindow: () => Promise<void>
-  openCotfClientWindow: () => Promise<void>
-  openPullLogsWindow: () => Promise<void>
-  openAutoTestWindow: () => Promise<void>
-  openTextureMemoryWindow: () => Promise<void>
-  openStaticMeshMemoryWindow: () => Promise<void>
-  openSkeletalMeshMemoryWindow: () => Promise<void>
-  openStaticMeshComponentMemoryWindow: () => Promise<void>
-  openSettingsWindow: () => Promise<void>
-  openPsoDumpWindow: () => Promise<void>
-  openRemoteCommandWindow: () => Promise<void>
-  openNiagaraDebuggerWindow: () => Promise<void>
-  openCommandPalette2Window: () => Promise<void>
+  loadProfiles: () => Promise<ProfileState>
+  saveProfile: (profile: Partial<EnvProfile>) => Promise<ActionResult<{ profile: EnvProfile }>>
+  deleteProfile: (id: string) => Promise<ActionResult>
+  activateProfile: (id: string) => Promise<ActionResult>
+  detectWorkspace: (workspaceRoot: string) => Promise<ActionResult<{ fields: Partial<EnvProfile> }>>
+  selectPath: (picker: ProfilePicker, currentPath: string) => Promise<PathSelection>
+  onProfilesChanged: (callback: (state: ProfileState) => void) => () => void
+
+  listSchedules: () => Promise<ActionResult<
+    import('./src/types/schedule').ScheduleListResult & { history: ScheduleHistoryEntry[] }
+  >>
+  saveSchedule: (
+    schedule: import('./src/types/schedule').ScheduleSaveInput,
+  ) => Promise<ActionResult<{ schedule: import('./src/types/schedule').Schedule }>>
+  deleteSchedule: (id: string) => Promise<ActionResult>
+
+  getAiInfo: () => Promise<AiInfo>
+  copyText: (text: string) => Promise<void>
+
+  openWindow: (key: import('./src/types/tool-windows').ToolWindowKey) => Promise<void>
   launchCotfServer: (config: CotfServerConfig) => Promise<CotfLaunchResult>
   pullLogs: (config: PullLogsConfig) => Promise<PullLogsResult>
-  openAutoTestCsv: () => Promise<AutoTestOpenCsvResult>
+  openAutoTestCsv: (scriptsDir: string) => Promise<AutoTestOpenCsvResult>
   runAutoTestCommand: (
     command: string,
     deviceSerial?: string | null,
@@ -286,9 +285,13 @@ interface ElectronAPI {
   captureTextureMemreport: () => Promise<TextureMemoryResult>
   openObjectMemreport: (kind: ObjectMemoryKind) => Promise<ObjectMemoryResult>
   captureObjectMemreport: (kind: ObjectMemoryKind) => Promise<ObjectMemoryResult>
-  selectSettingsFile: (kind: SettingsFileKind) => Promise<SettingsFileResult>
-  selectPsoDumpPath: (kind: PsoDumpPickerKind) => Promise<PsoDumpPathResult>
-  runPsoDump: (config: import('./src/types/config').PsoDumpConfig) => Promise<PsoDumpRunResult>
+  runPsoDump: (config: {
+    mode: import('./src/services/pso-dump').PsoDumpMode
+    pipelineCacheFile: string
+    stableKeyFile: string
+    projectPath: string
+    editorCommandLineExe: string
+  }) => Promise<PsoDumpRunResult>
   loadPsoDumpCsv: () => Promise<PsoCsvResult>
   translatePsoDump: (pipelineCsvPath: string) => Promise<PsoCsvResult>
   openPsoAsset: (assetPath: string) => Promise<{ success: boolean; error?: string }>

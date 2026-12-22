@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
+import ToolHeader from '../common/ToolHeader'
 import base from './TextureMemoryScreen.module.css'
 import styles from './ObjectMemoryScreen.module.css'
 
@@ -176,7 +177,7 @@ export default function ObjectMemoryScreen({ kind }: ObjectMemoryScreenProps) {
 
   return (
     <div className={base.container}>
-      <header className={base.header}>{TITLES[kind]}</header>
+      <ToolHeader title={TITLES[kind]} />
       <div className={base.actionBar}>
         <input className={base.path} value={filePath} readOnly placeholder="No memreport loaded" />
         <button className={base.button} onClick={handleOpen} disabled={busy}>Open</button>

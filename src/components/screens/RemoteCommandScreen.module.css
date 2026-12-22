@@ -7,15 +7,6 @@
   background: var(--bg-primary);
 }
 
-.header {
-  flex: none;
-  padding: 8px 12px;
-  font-weight: 600;
-  color: var(--fg-bright);
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-primary);
-}
-
 .connectionBar {
   flex: none;
   display: grid;
@@ -41,7 +32,7 @@
   width: 100%;
   height: var(--input-height);
   box-sizing: border-box;
-  border-radius: 3px;
+  border-radius: var(--radius);
 }
 
 .resultArea {
@@ -57,7 +48,7 @@
 
 .resultLabel {
   margin-bottom: 5px;
-  color: var(--log-info);
+  color: var(--fg-secondary);
   font-size: var(--font-size-sm);
   font-weight: 600;
 }
@@ -76,7 +67,7 @@
   color: var(--fg-primary);
   background: var(--bg-secondary);
   border: 1px solid var(--border-primary);
-  border-radius: 3px;
+  border-radius: var(--radius);
   font: inherit;
 }
 

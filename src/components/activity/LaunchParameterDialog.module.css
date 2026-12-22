@@ -43,7 +43,7 @@
 .closeBtn {
   width: 28px;
   height: 28px;
-  border-radius: 3px;
+  border-radius: var(--radius);
   background: var(--bg-tertiary);
   color: var(--fg-primary);
   border: 1px solid var(--border-primary);
@@ -83,7 +83,7 @@
 .paramInput {
   width: 100%;
   height: var(--input-height);
-  border-radius: 3px;
+  border-radius: var(--radius);
 }
 
 .sections {
@@ -157,7 +157,7 @@
 .removeBtn,
 .launchBtn {
   height: var(--input-height);
-  border-radius: 3px;
+  border-radius: var(--radius);
   font-size: var(--font-size-sm);
   padding: 3px 12px;
 }
@@ -214,7 +214,7 @@
   background: var(--bg-primary);
   color: var(--fg-primary);
   border: 1px solid var(--border-primary);
-  border-radius: 3px;
+  border-radius: var(--radius);
   padding: 8px;
   font-family: var(--font-mono);
   font-size: var(--font-size-sm);
@@ -233,7 +233,7 @@
 
 .message {
   min-height: 18px;
-  color: var(--log-info);
+  color: var(--fg-secondary);
   font-size: var(--font-size-sm);
 }
 

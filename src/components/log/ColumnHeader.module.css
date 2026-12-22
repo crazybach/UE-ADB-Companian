@@ -6,6 +6,9 @@
   user-select: none;
   overflow: hidden;
   flex-shrink: 0;
+  /* Same font as the rows, so ch-based column widths line up */
+  font-family: var(--font-mono);
+  font-size: var(--font-size);
 }
 
 .column {
@@ -27,6 +30,7 @@
 }
 
 .columnLabel {
+  font-family: var(--font-family);
   font-size: var(--font-size-sm);
   color: var(--fg-muted);
   font-weight: 600;
@@ -53,4 +57,20 @@
   display: flex;
   align-items: center;
   padding: 0 4px;
+}
+
+.showColumn {
+  padding: 0 6px;
+  background: none;
+  border: none;
+  color: var(--fg-muted);
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+.showColumn:hover {
+  color: var(--fg-primary);
+}
+.firstHidden {
+  margin-left: auto;
 }

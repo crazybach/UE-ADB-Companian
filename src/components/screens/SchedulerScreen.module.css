@@ -1,0 +1,108 @@
+.runner {
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+}
+
+.runner[data-active='true'],
+.result[data-result='success'] {
+  color: var(--log-info);
+}
+
+.result[data-result='failed'] {
+  color: var(--log-error);
+}
+
+.settings {
+  display: grid;
+  grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(130px, 1fr));
+  gap: 0 12px;
+}
+
+.settings input,
+.settings select {
+  height: var(--input-height);
+  min-width: 0;
+}
+
+.table {
+  width: 100%;
+  margin-bottom: 12px;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.table th {
+  padding: 6px 8px;
+  color: var(--fg-muted);
+  border-bottom: 1px solid var(--border-primary);
+  font-weight: 500;
+  text-align: left;
+}
+
+.table td {
+  max-width: 320px;
+  padding: 8px;
+  border-bottom: 1px solid var(--border-primary);
+  vertical-align: middle;
+}
+
+.table small {
+  display: block;
+  overflow: hidden;
+  color: var(--fg-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table strong {
+  color: var(--fg-bright);
+  font-weight: 600;
+}
+
+.table input,
+.table select {
+  width: 100%;
+  height: var(--input-height);
+}
+
+.table .command {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+}
+
+.typeCell {
+  width: 160px;
+}
+
+.waitCell {
+  width: 110px;
+}
+
+.removeCell,
+.actions {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.actions button + button {
+  margin-left: 6px;
+}
+
+.timeCell {
+  width: 180px;
+  color: var(--fg-secondary);
+}
+
+.subtitle {
+  margin: 20px 0 6px;
+  color: var(--fg-bright);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.empty {
+  max-width: 60ch;
+  padding: 24px 0;
+  color: var(--fg-secondary);
+}

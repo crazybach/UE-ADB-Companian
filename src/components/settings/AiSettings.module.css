@@ -1,0 +1,51 @@
+.panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title {
+  color: var(--fg-bright);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.lead {
+  max-width: 68ch;
+  margin: 4px 0 24px;
+  color: var(--fg-secondary);
+}
+
+.snippet {
+  margin-bottom: 24px;
+}
+
+.snippetHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.snippet h3 {
+  color: var(--fg-bright);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.snippet p {
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+}
+
+.snippet pre {
+  padding: 10px 12px;
+  background: var(--bg-secondary);
+  border-radius: var(--radius);
+  font-size: var(--font-size-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

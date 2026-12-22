@@ -1,93 +1,76 @@
-import { useState, useCallback, useEffect } from 'react'
-import { useAppStore } from '../../stores/app-store'
-import { DEFAULT_ADVANCED_LAUNCH_ACTIVITY } from '../../types/config'
+import { useCallback, useState } from 'react'
+import { useProfileForm } from '../../hooks/use-profiles'
+import ActivityPicker from '../dialogs/ActivityPicker'
 import LaunchParameterDialog from './LaunchParameterDialog'
 import styles from './ActivityLaunchSection.module.css'
 
 interface ActivityLaunchSectionProps {
-  onOpenClick: () => void
-  selectedActivity: string
+  onStatus: (message: string, failed?: boolean) => void
 }
 
-export default function ActivityLaunchSection({
-  onOpenClick,
-  selectedActivity,
-}: ActivityLaunchSectionProps) {
-  const [activity, setActivity] = useState(DEFAULT_ADVANCED_LAUNCH_ACTIVITY)
+const FIELDS = ['activity'] as const
+
+export default function ActivityLaunchSection({ onStatus }: ActivityLaunchSectionProps) {
+  const form = useProfileForm(FIELDS)
+  const { setValue } = form
+  const activity = form.values.activity
   const [showParams, setShowParams] = useState(false)
-  const config = useAppStore((s) => s.config)
-  const setConfig = useAppStore((s) => s.setConfig)
+  const [pickerOpen, setPickerOpen] = useState(false)
 
-  useEffect(() => {
-    if (selectedActivity) {
-      setActivity(selectedActivity)
-      setConfig({ launchActivity: selectedActivity })
-    }
-  }, [selectedActivity, setConfig])
-
-  useEffect(() => {
-    if (config.launchActivity) {
-      setActivity(config.launchActivity)
-    } else if (config.advancedLaunch.activity) {
-      setActivity(config.advancedLaunch.activity)
-    }
-  }, [config.launchActivity, config.advancedLaunch.activity])
-
-  useEffect(() => {
-    const handleAdvancedLaunch = () => {
-      const nextActivity = activity.trim() || DEFAULT_ADVANCED_LAUNCH_ACTIVITY
-      setActivity(nextActivity)
-      setConfig({ launchActivity: nextActivity })
-      setShowParams(true)
-    }
-
-    window.addEventListener('activity:advanced-launch', handleAdvancedLaunch)
-    return () => window.removeEventListener('activity:advanced-launch', handleAdvancedLaunch)
-  }, [activity, setConfig])
-
-  const handleLaunch = useCallback(async () => {
-    if (!activity.trim()) return
-
-    setConfig({ launchActivity: activity })
-
+  const launch = useCallback(async (target: string, params: string) => {
+    if (!target.trim()) return
+    onStatus(`Launching ${target}...`)
     try {
-      await window.electronAPI.launchActivity(activity, '')
-    } catch { /* ADB error */ }
-  }, [activity, setConfig])
-
-  const handleLaunchWithParams = useCallback(async (launchActivity: string, params: string) => {
-    setActivity(launchActivity)
-    setShowParams(false)
-    try {
-      await window.electronAPI.launchActivity(launchActivity, params)
-    } catch { /* ADB error */ }
-  }, [])
+      const result = await window.electronAPI.launchActivity(target, params)
+      if (result.success) onStatus(`Launched ${target}`)
+      else onStatus(result.error || 'Launch failed.', true)
+    } catch (error) {
+      onStatus(error instanceof Error ? error.message : 'Launch failed.', true)
+    }
+  }, [onStatus])
 
   return (
     <div className={styles.row}>
-      <label className={styles.label}>Activity:</label>
+      <label className={styles.label} htmlFor="launch-activity">Activity</label>
       <input
+        id="launch-activity"
         type="text"
         className={styles.input}
-        data-activity-input
         value={activity}
-        onChange={(e) => setActivity(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') handleLaunch()
+        onChange={(event) => setValue('activity', event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') void launch(activity, '')
         }}
         placeholder="com.example/.MainActivity"
+        spellCheck={false}
       />
-      <button className={styles.btn} onClick={handleLaunch}>
+      <button className={styles.btnSecondary} onClick={() => setPickerOpen(true)} type="button">
+        Choose
+      </button>
+      <button className={styles.btnSecondary} onClick={() => setShowParams(true)} type="button">
+        Advanced
+      </button>
+      <button className={styles.btn} onClick={() => void launch(activity, '')} type="button">
         Launch
       </button>
-      <button className={styles.btnSecondary} onClick={onOpenClick}>
-        Open
-      </button>
 
+      {pickerOpen && (
+        <ActivityPicker
+          onSelect={(selected) => {
+            setValue('activity', selected)
+            setPickerOpen(false)
+          }}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
       {showParams && (
         <LaunchParameterDialog
           activityName={activity}
-          onLaunch={handleLaunchWithParams}
+          onLaunch={(target, params) => {
+            setValue('activity', target)
+            setShowParams(false)
+            void launch(target, params)
+          }}
           onCancel={() => setShowParams(false)}
         />
       )}

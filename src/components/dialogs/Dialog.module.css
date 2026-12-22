@@ -29,7 +29,7 @@
 .subtitle {
   padding: 0 16px 8px;
   font-size: var(--font-size-sm);
-  color: var(--log-info);
+  color: var(--fg-secondary);
   word-break: break-all;
 }
 
@@ -74,7 +74,7 @@
   color: var(--fg-primary);
   border: 1px solid var(--border-primary);
   padding: 4px 16px;
-  border-radius: 3px;
+  border-radius: var(--radius);
 }
 .cancelBtn:hover {
   background: var(--bg-hover);

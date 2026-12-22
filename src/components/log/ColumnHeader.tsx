@@ -2,6 +2,9 @@ import { useCallback, useRef, useState, useEffect } from 'react'
 import { useLogStore } from '../../stores/log-store'
 import styles from './ColumnHeader.module.css'
 
+// Approximate width of one log character, used to turn a drag into a column width
+const CHAR_WIDTH_PX = 7.5
+
 export default function ColumnHeader() {
   const columns = useLogStore((s) => s.columns)
   const moveColumn = useLogStore((s) => s.moveColumn)
@@ -14,7 +17,10 @@ export default function ColumnHeader() {
   const resizeStartX = useRef(0)
   const resizeStartWidth = useRef(0)
 
-  const visibleColumns = columns.filter((c) => c.id !== 'message')
+  // Indexes are positions among all non-message columns, which is what moveColumn expects
+  const headerColumns = columns.filter((c) => c.id !== 'message').map((col, index) => ({ col, index }))
+  const visibleColumns = headerColumns.filter(({ col }) => col.visible)
+  const hiddenColumns = headerColumns.filter(({ col }) => !col.visible)
 
   const handleDragStart = useCallback(
     (e: React.DragEvent, index: number) => {
@@ -67,7 +73,7 @@ export default function ColumnHeader() {
     (e: MouseEvent) => {
       if (!resizing) return
       const delta = e.clientX - resizeStartX.current
-      const newWidth = Math.max(4, resizeStartWidth.current + Math.round(delta))
+      const newWidth = Math.max(4, resizeStartWidth.current + Math.round(delta / CHAR_WIDTH_PX))
       resizeColumn(resizing, newWidth)
     },
     [resizing, resizeColumn],
@@ -91,14 +97,14 @@ export default function ColumnHeader() {
 
   return (
     <div className={styles.header}>
-      {visibleColumns.map((col, index) => (
+      {visibleColumns.map(({ col, index }) => (
         <div
           key={col.id}
           className={`${styles.column} ${dragging === index ? styles.dragging : ''} ${
             dragOver === index ? styles.dragOver : ''
           }`}
           style={{
-            width: col.width * 8, // approximate char width
+            width: `${col.width + 1}ch`, // rows pad each value to width, plus one separator
             minWidth: 32,
           }}
           draggable
@@ -121,6 +127,16 @@ export default function ColumnHeader() {
       ))}
       <div className={styles.spacer}>
         <span className={styles.columnLabel}>Message</span>
+        {hiddenColumns.map(({ col }, i) => (
+          <button
+            key={col.id}
+            className={`${styles.showColumn} ${i === 0 ? styles.firstHidden : ''}`}
+            onClick={() => toggleColumnVisibility(col.id)}
+            title={`Show the ${col.label} column`}
+          >
+            + {col.label}
+          </button>
+        ))}
       </div>
     </div>
   )

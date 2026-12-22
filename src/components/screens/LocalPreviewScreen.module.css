@@ -5,14 +5,6 @@
   background: var(--bg-primary);
 }
 
-.header {
-  padding: 8px 12px;
-  font-weight: 600;
-  color: var(--fg-bright);
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-primary);
-}
-
 .loading {
   padding: 20px;
   color: var(--fg-muted);
@@ -30,7 +22,7 @@
 
 .sectionTitle {
   font-weight: 600;
-  color: var(--log-info);
+  color: var(--fg-secondary);
   padding: 4px 0;
   margin-bottom: 6px;
   border-bottom: 1px solid var(--border-primary);
@@ -54,7 +46,7 @@
   gap: 4px;
   padding: 3px 6px;
   cursor: pointer;
-  border-radius: 3px;
+  border-radius: var(--radius);
   font-size: var(--font-size-sm);
 }
 .radio:hover {
@@ -71,7 +63,7 @@
   background: var(--btn-bg);
   color: var(--btn-fg);
   padding: 6px 24px;
-  border-radius: 3px;
+  border-radius: var(--radius);
   font-size: var(--font-size);
 }
 .previewBtn:hover {

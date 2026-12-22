@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import type { PointerEvent, WheelEvent } from 'react'
+import ToolHeader from '../common/ToolHeader'
 import styles from './ScreenCaptureScreen.module.css'
 
 interface ScreenshotInfo {
@@ -168,6 +169,7 @@ export default function ScreenCaptureScreen() {
 
   return (
     <div className={styles.container}>
+      <ToolHeader title="Screen Capture" />
       <div className={styles.toolbar}>
         <button className={styles.captureBtn} onClick={handleCapture} disabled={capturing}>
           {capturing ? 'Capturing...' : 'Capture Screenshot'}

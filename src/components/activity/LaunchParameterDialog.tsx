@@ -5,10 +5,9 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react'
+import { useProfileForm } from '../../hooks/use-profiles'
 import { useAppStore } from '../../stores/app-store'
 import {
-  DEFAULT_ADVANCED_LAUNCH_ACTIVITY,
-  DEFAULT_ADVANCED_LAUNCH_INJECT_PATH,
   type AdvancedLaunchConfig,
   type AdvancedLaunchRow,
 } from '../../types/config'
@@ -18,8 +17,7 @@ import {
   formatLaunchCommand,
   mergeAdvancedLaunchConfig,
 } from '../../services/advanced-launch'
-import PackageSelectDialog from '../dialogs/PackageSelectDialog'
-import ActivitySelectDialog from '../dialogs/ActivitySelectDialog'
+import ActivityPicker from '../dialogs/ActivityPicker'
 import styles from './LaunchParameterDialog.module.css'
 
 interface LaunchParameterDialogProps {
@@ -27,6 +25,8 @@ interface LaunchParameterDialogProps {
   onLaunch: (activity: string, params: string) => void
   onCancel: () => void
 }
+
+const FIELDS = ['injectPath', 'androidProject'] as const
 
 type CategoryKey = 'direct' | 'execCmds' | 'dpcvars'
 
@@ -125,48 +125,27 @@ export default function LaunchParameterDialog({
   const setConfig = useAppStore((s) => s.setConfig)
   const connectedDevice = useAppStore((s) => s.connectedDevice)
 
-  const initialConfig = useMemo(
-    () => mergeAdvancedLaunchConfig(
-      config.advancedLaunch,
-      activityName.trim()
-        || config.launchActivity
-        || DEFAULT_ADVANCED_LAUNCH_ACTIVITY,
-    ),
-    [activityName, config.advancedLaunch, config.launchActivity],
-  )
+  const form = useProfileForm(FIELDS)
+  const { injectPath, androidProject } = form.values
+  const initialConfig = useMemo(() => mergeAdvancedLaunchConfig(config.advancedLaunch), [config.advancedLaunch])
 
-  const [activity, setActivity] = useState(
-    activityName.trim()
-      || initialConfig.activity
-      || DEFAULT_ADVANCED_LAUNCH_ACTIVITY,
-  )
-  const [injectPath, setInjectPath] = useState(initialConfig.injectPath)
+  const [activity, setActivity] = useState(activityName.trim())
   const [direct, setDirect] = useState<AdvancedLaunchRow[]>(initialConfig.direct)
   const [execCmds, setExecCmds] = useState<AdvancedLaunchRow[]>(initialConfig.execCmds)
   const [dpcvars, setDpcvars] = useState<AdvancedLaunchRow[]>(initialConfig.dpcvars)
-  const [packageDialogOpen, setPackageDialogOpen] = useState(false)
-  const [activityDialogOpen, setActivityDialogOpen] = useState(false)
-  const [selectedPackage, setSelectedPackage] = useState('')
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [message, setMessage] = useState('')
   const [injecting, setInjecting] = useState(false)
 
-  const createCurrentConfig = useCallback((activityValue = activity): AdvancedLaunchConfig => ({
-    activity: activityValue.trim() || DEFAULT_ADVANCED_LAUNCH_ACTIVITY,
-    injectPath: injectPath.trim() || DEFAULT_ADVANCED_LAUNCH_INJECT_PATH,
-    direct,
-    execCmds,
-    dpcvars,
-  }), [activity, direct, execCmds, dpcvars, injectPath])
-
-  const buildPreview = useCallback((activityValue = activity) => {
-    const nextConfig = createCurrentConfig(activityValue)
+  const buildPreview = useCallback(() => {
+    const nextConfig: AdvancedLaunchConfig = { direct, execCmds, dpcvars }
     const params = buildAdvancedLaunchParams(nextConfig)
     return {
       params,
-      command: formatLaunchCommand(nextConfig.activity, params, connectedDevice),
+      command: formatLaunchCommand(activity, params, connectedDevice),
       config: nextConfig,
     }
-  }, [activity, connectedDevice, createCurrentConfig])
+  }, [activity, connectedDevice, direct, execCmds, dpcvars])
 
   const [preview, setPreview] = useState(() => buildPreview().command)
 
@@ -178,22 +157,16 @@ export default function LaunchParameterDialog({
   const handleLaunch = useCallback(() => {
     const built = buildPreview()
     setPreview(built.command)
-    setConfig({
-      launchActivity: built.config.activity,
-      advancedLaunch: built.config,
-    })
-    window.electronAPI.configSave({
-      launchActivity: built.config.activity,
-      advancedLaunch: built.config,
-    }).catch(() => {
+    setConfig({ advancedLaunch: built.config })
+    window.electronAPI.configSave({ advancedLaunch: built.config }).catch(() => {
       // Debounced config sync will retry later.
     })
-    onLaunch(built.config.activity, built.params)
-  }, [buildPreview, onLaunch, setConfig])
+    onLaunch(activity.trim(), built.params)
+  }, [activity, buildPreview, onLaunch, setConfig])
 
   const handleInject = useCallback(async () => {
-    const nextConfig = createCurrentConfig()
-    const content = buildUECommandLineContent(nextConfig)
+    const nextConfig: AdvancedLaunchConfig = { direct, execCmds, dpcvars }
+    const content = buildUECommandLineContent(nextConfig, androidProject)
     setInjecting(true)
     setMessage('Writing and injecting UECommandLine.txt...')
     setConfig({ advancedLaunch: nextConfig })
@@ -202,7 +175,7 @@ export default function LaunchParameterDialog({
       window.electronAPI.configSave({ advancedLaunch: nextConfig }).catch(() => {
         // Debounced config sync will retry later.
       })
-      const result = await window.electronAPI.injectAdvancedLaunch(content, nextConfig.injectPath)
+      const result = await window.electronAPI.injectAdvancedLaunch(content, injectPath)
       if (!result.success) {
         setMessage(`Inject failed: ${result.error || 'Unknown error'}`)
         return
@@ -210,24 +183,18 @@ export default function LaunchParameterDialog({
       if (result.data?.openError) {
         setMessage(`Injected to ${result.data.remotePath}. Could not open local copy: ${result.data.openError}`)
       } else {
-        setMessage(`Injected to ${result.data?.remotePath || nextConfig.injectPath}. Local copy opened.`)
+        setMessage(`Injected to ${result.data?.remotePath || injectPath}. Local copy opened.`)
       }
     } catch (error) {
       setMessage(`Inject failed: ${error instanceof Error ? error.message : String(error)}`)
     } finally {
       setInjecting(false)
     }
-  }, [createCurrentConfig, setConfig])
-
-  const handlePackageSelect = useCallback((pkg: string) => {
-    setSelectedPackage(pkg)
-    setPackageDialogOpen(false)
-    setActivityDialogOpen(true)
-  }, [])
+  }, [androidProject, direct, dpcvars, execCmds, injectPath, setConfig])
 
   const handleActivitySelect = useCallback((selectedActivity: string) => {
     setActivity(selectedActivity)
-    setActivityDialogOpen(false)
+    setPickerOpen(false)
     setMessage('Activity selected. Use Combine to refresh the preview.')
   }, [])
 
@@ -241,7 +208,7 @@ export default function LaunchParameterDialog({
               <div className={styles.subtitle}>Build Android activity launch parameters</div>
             </div>
             <button className={styles.closeBtn} onClick={onCancel} aria-label="Close">
-              x
+              ×
             </button>
           </div>
 
@@ -253,8 +220,8 @@ export default function LaunchParameterDialog({
               value={activity}
               onChange={(event) => setActivity(event.target.value)}
             />
-            <button className={styles.secondaryBtn} onClick={() => setPackageDialogOpen(true)}>
-              Open
+            <button className={styles.secondaryBtn} onClick={() => setPickerOpen(true)}>
+              Choose
             </button>
           </div>
 
@@ -264,7 +231,19 @@ export default function LaunchParameterDialog({
               className={styles.activityInput}
               type="text"
               value={injectPath}
-              onChange={(event) => setInjectPath(event.target.value)}
+              onChange={(event) => form.setValue('injectPath', event.target.value)}
+              spellCheck={false}
+            />
+          </div>
+
+          <div className={styles.injectRow}>
+            <label className={styles.label}>Project</label>
+            <input
+              className={styles.activityInput}
+              type="text"
+              value={androidProject}
+              onChange={(event) => form.setValue('androidProject', event.target.value)}
+              title="First argument written to UECommandLine.txt by Inject"
               spellCheck={false}
             />
           </div>
@@ -320,19 +299,7 @@ export default function LaunchParameterDialog({
         </div>
       </div>
 
-      {packageDialogOpen && (
-        <PackageSelectDialog
-          onSelect={handlePackageSelect}
-          onClose={() => setPackageDialogOpen(false)}
-        />
-      )}
-      {activityDialogOpen && (
-        <ActivitySelectDialog
-          packageName={selectedPackage}
-          onSelect={handleActivitySelect}
-          onClose={() => setActivityDialogOpen(false)}
-        />
-      )}
+      {pickerOpen && <ActivityPicker onSelect={handleActivitySelect} onClose={() => setPickerOpen(false)} />}
     </>
   )
 }

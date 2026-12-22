@@ -6,7 +6,8 @@ release/
 Saved_*/
 .DS_Store
 thumbs.db
-.claude/
+.claude/*
+!.claude/skills/
 
 # Old Python project (not part of this build)
 src/ue_console_adb/

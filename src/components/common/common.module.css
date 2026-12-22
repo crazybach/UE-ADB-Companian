@@ -1,0 +1,76 @@
+.toolHeader {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 16px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-primary);
+}
+
+.toolTitle {
+  color: var(--fg-bright);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.headerError {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--log-error);
+  font-size: var(--font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profileSelect {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+}
+
+.profileSelect select {
+  min-width: 120px;
+  max-width: 220px;
+  height: var(--input-height);
+  color: var(--fg-bright);
+  font-weight: 500;
+}
+
+.ghostButton {
+  flex: none;
+  height: var(--input-height);
+  padding: 0 12px;
+  color: var(--fg-primary);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+
+.ghostButton:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.pathInput {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pathInput input {
+  flex: 1;
+  min-width: 0;
+  height: var(--input-height);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+}

@@ -7,20 +7,20 @@
 .label {
   font-size: var(--font-size-sm);
   color: var(--fg-muted);
-  min-width: 55px;
+  min-width: 64px;
 }
 
 .input {
   flex: 1;
   height: var(--input-height);
-  border-radius: 3px;
+  border-radius: var(--radius);
 }
 
 .btn {
   background: var(--btn-bg);
   color: var(--btn-fg);
   padding: 3px 14px;
-  border-radius: 3px;
+  border-radius: var(--radius);
   height: var(--input-height);
   font-size: var(--font-size-sm);
 }
@@ -33,7 +33,7 @@
   color: var(--fg-primary);
   border: 1px solid var(--border-primary);
   padding: 3px 14px;
-  border-radius: 3px;
+  border-radius: var(--radius);
   height: var(--input-height);
   font-size: var(--font-size-sm);
 }

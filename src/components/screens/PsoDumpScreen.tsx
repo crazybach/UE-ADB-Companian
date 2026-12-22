@@ -1,20 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { type PsoDumpConfig } from '../../types/config'
-import type { PsoDumpColumn, PsoDumpReport, PsoDumpRow } from '../../services/pso-dump'
+import { useProfileForm } from '../../hooks/use-profiles'
+import PathInput from '../common/PathInput'
+import ToolHeader from '../common/ToolHeader'
+import type { PsoDumpColumn, PsoDumpMode, PsoDumpReport, PsoDumpRow } from '../../services/pso-dump'
 import styles from './PsoDumpScreen.module.css'
 
 type SortDirection = 'asc' | 'desc'
 type DisplayItem = { kind: 'group'; key: string; count: number } | { kind: 'row'; row: PsoDumpRow }
 
-const EMPTY_CONFIG: PsoDumpConfig = { mode: 'pipeline-cache', pipelineCacheFile: '', stableKeyFile: '' }
+const PROFILE_FIELDS = ['pipelineCacheFile', 'stableKeyFile', 'projectPath', 'editorCommandLineExe'] as const
 
 function compare(a: string, b: string): number {
   return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
 }
 
 export default function PsoDumpScreen() {
-  const [config, setConfig] = useState<PsoDumpConfig>(EMPTY_CONFIG)
+  const form = useProfileForm(PROFILE_FIELDS)
+  const [mode, selectMode] = useState<PsoDumpMode>('pipeline-cache')
   const [report, setReport] = useState<PsoDumpReport | null>(null)
   const [logPath, setLogPath] = useState('')
   const [csvPath, setCsvPath] = useState('')
@@ -30,51 +33,20 @@ export default function PsoDumpScreen() {
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc')
   const tableRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    let cancelled = false
-    window.electronAPI.configLoad().then((saved) => {
-      if (cancelled) return
-      const previous = saved.psoDump as Partial<PsoDumpConfig> & { useStableKeyFile?: boolean }
-      setConfig({
-        mode: previous.mode || (previous.useStableKeyFile ? 'stable-key' : 'pipeline-cache'),
-        pipelineCacheFile: previous.pipelineCacheFile || '',
-        stableKeyFile: previous.stableKeyFile || '',
-      })
-    }).catch(() => undefined)
-    return () => { cancelled = true }
-  }, [])
-
-  const saveConfig = useCallback((next: PsoDumpConfig) => {
-    setConfig(next)
-    void window.electronAPI.configSave({ psoDump: next })
-  }, [])
-
-  const update = useCallback((field: keyof PsoDumpConfig, value: string) => saveConfig({ ...config, [field]: value }), [config, saveConfig])
-
-  const setMode = useCallback((mode: PsoDumpConfig['mode']) => {
-    saveConfig({ ...config, mode })
+  const setMode = useCallback((next: PsoDumpMode) => {
+    selectMode(next)
     setReport(null)
     setLogPath('')
     setCsvPath('')
-    setStatus(mode === 'pipeline-cache' ? 'Pipeline cache mode selected.' : 'Stable key mode selected.')
-  }, [config, saveConfig])
-
-  const browse = useCallback(async (kind: PsoDumpPickerKind) => {
-    try {
-      const result = await window.electronAPI.selectPsoDumpPath(kind)
-      if (result.canceled || !result.path) return
-      update(kind === 'pipeline-cache' ? 'pipelineCacheFile' : 'stableKeyFile', result.path)
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'Could not open the chooser.')
-    }
-  }, [update])
+    setStatus(next === 'pipeline-cache' ? 'Pipeline cache mode selected.' : 'Stable key mode selected.')
+  }, [])
 
   const run = useCallback(async () => {
     if (busy) return
     setBusy(true)
     setStatus('Running ShaderPipelineCacheTools dump...')
     try {
-      const result = await window.electronAPI.runPsoDump(config)
+      const result = await window.electronAPI.runPsoDump({ mode, ...form.values })
       if (!result.success || !result.report) {
         setStatus(result.error || 'PSO dump failed.')
         return
@@ -97,7 +69,7 @@ export default function PsoDumpScreen() {
     } finally {
       setBusy(false)
     }
-  }, [busy, config])
+  }, [busy, form.values, mode])
 
   const loadCsv = useCallback(async () => {
     if (busy || translating) return
@@ -116,7 +88,7 @@ export default function PsoDumpScreen() {
       setReport(result.report)
       setCsvPath(result.path)
       setLogPath('')
-      saveConfig({ ...config, mode: result.report.mode })
+      selectMode(result.report.mode)
       setQuery('')
       setRecordType('ALL')
       setFacetColumn('')
@@ -129,7 +101,7 @@ export default function PsoDumpScreen() {
     } finally {
       setBusy(false)
     }
-  }, [busy, config, saveConfig, translating])
+  }, [busy, translating])
 
   const translate = useCallback(async () => {
     if (!csvPath || report?.mode !== 'pipeline-cache' || busy || translating) return
@@ -204,14 +176,14 @@ export default function PsoDumpScreen() {
   const modeSummary = useMemo(() => recordTypes.map((type) => ({ type, count: report?.rows.filter((row) => row.recordType === type).length || 0 })), [recordTypes, report])
 
   return <div className={styles.container}>
-    <header className={styles.header}><span>PSO Dump</span><div className={styles.modeSwitch}><button className={config.mode === 'pipeline-cache' ? styles.activeMode : ''} onClick={() => setMode('pipeline-cache')}>Pipeline Cache</button><button className={config.mode === 'stable-key' ? styles.activeMode : ''} onClick={() => setMode('stable-key')}>Stable Key</button></div></header>
+    <ToolHeader title="PSO Dump" form={form}><div className={styles.modeSwitch}><button className={mode === 'pipeline-cache' ? styles.activeMode : ''} onClick={() => setMode('pipeline-cache')}>Pipeline Cache</button><button className={mode === 'stable-key' ? styles.activeMode : ''} onClick={() => setMode('stable-key')}>Stable Key</button></div></ToolHeader>
 
     <section className={styles.inputs}>
-      {config.mode === 'pipeline-cache' ? <>
-        <label>Pipeline Cache File<input value={config.pipelineCacheFile} onChange={(event) => update('pipelineCacheFile', event.target.value)} placeholder="Select a .upipelinecache file" /></label><button onClick={() => browse('pipeline-cache')} disabled={busy}>Browse</button>
-      </> : <>
-        <label>Stable Key File<input value={config.stableKeyFile} onChange={(event) => update('stableKeyFile', event.target.value)} placeholder="Select a .shk file" /></label><button onClick={() => browse('stable-key-file')} disabled={busy}>Browse</button>
-      </>}
+      {mode === 'pipeline-cache'
+        ? <label><span>Pipeline cache file</span><PathInput picker="upipelinecache" value={form.values.pipelineCacheFile} onChange={(value) => form.setValue('pipelineCacheFile', value)} disabled={busy} /></label>
+        : <label><span>Stable key file</span><PathInput picker="shk" value={form.values.stableKeyFile} onChange={(value) => form.setValue('stableKeyFile', value)} disabled={busy} /></label>}
+      <label><span>Project</span><PathInput picker="uproject" value={form.values.projectPath} onChange={(value) => form.setValue('projectPath', value)} disabled={busy} /></label>
+      <label><span>Editor command line EXE</span><PathInput picker="exe" value={form.values.editorCommandLineExe} onChange={(value) => form.setValue('editorCommandLineExe', value)} disabled={busy} /></label>
     </section>
 
     <section className={styles.summary}>

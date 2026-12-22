@@ -1,64 +1,76 @@
+/*
+ * Neutral graphite surfaces with one blue accent, in the style of current
+ * desktop IDEs. Chrome is lighter than content, so logs and tables recede and
+ * colour is left to carry status.
+ */
 :root {
-  /* Base */
-  --bg-primary: #1e1e1e;
-  --bg-secondary: #252526;
-  --bg-tertiary: #2d2d30;
-  --bg-hover: #3e3e42;
-  --bg-active: #094771;
-  --bg-input: #3c3c3c;
-  --bg-dropdown: #2d2d30;
-  --fg-primary: #d4d4d4;
-  --fg-secondary: #cccccc;
-  --fg-muted: #858585;
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg-primary: #1e1f22;
+  --bg-secondary: #2b2d30;
+  --bg-tertiary: #35373c;
+  --bg-hover: #43454a;
+  --bg-active: #2e436e;
+  --bg-input: #1e1f22;
+  --bg-dropdown: #2b2d30;
+
+  /* Text */
+  --fg-primary: #dfe1e5;
+  --fg-secondary: #b4b8bf;
+  --fg-muted: #9198a1;
   --fg-bright: #ffffff;
 
   /* Borders */
-  --border-primary: #3e3e42;
-  --border-focus: #007acc;
+  --border-primary: #3a3c41;
+  --border-strong: #4e5157;
+  --border-focus: #548af7;
 
   /* Log levels */
-  --log-verbose: #b0b0b0;
-  --log-debug: #569cd6;
-  --log-info: #4ec9b0;
-  --log-warning: #dcdcaa;
-  --log-error: #f44747;
-  --log-fatal: #8b0000;
-  --log-silent: #d4d4d4;
+  --log-verbose: #a8adb5;
+  --log-debug: #6cb0f5;
+  --log-info: #5fc4a6;
+  --log-warning: #e5c07b;
+  --log-error: #f7707a;
+  --log-fatal: #ff5fa2;
+  --log-silent: #dfe1e5;
 
   /* UE log sub-levels */
-  --ue-error: #f44747;
-  --ue-warning: #dcdcaa;
-  --ue-info: #4ec9b0;
-  --ue-debug: #569cd6;
-  --ue-verbose: #b0b0b0;
-  --ue-fatal: #ff6b6b;
+  --ue-error: #f7707a;
+  --ue-warning: #e5c07b;
+  --ue-info: #5fc4a6;
+  --ue-debug: #6cb0f5;
+  --ue-verbose: #a8adb5;
+  --ue-fatal: #ff5fa2;
 
   /* Buttons */
-  --btn-bg: #0e639c;
-  --btn-bg-hover: #1177bb;
-  --btn-bg-active: #0d5689;
+  --btn-bg: #3574f0;
+  --btn-bg-hover: #4682fa;
+  --btn-bg-active: #2a63d4;
   --btn-fg: #ffffff;
-  --btn-danger-bg: #a1260d;
-  --btn-danger-hover: #c42b1c;
+  --btn-danger-bg: #b3404a;
+  --btn-danger-hover: #cc4d58;
 
   /* Scrollbar */
-  --scrollbar-bg: #1e1e1e;
-  --scrollbar-thumb: #424242;
-  --scrollbar-thumb-hover: #4f4f4f;
+  --scrollbar-bg: transparent;
+  --scrollbar-thumb: #4e5157;
+  --scrollbar-thumb-hover: #6b6f77;
 
   /* Checkbox */
-  --checkbox-bg: #3c3c3c;
-  --checkbox-checked: #007acc;
+  --checkbox-bg: #1e1f22;
+  --checkbox-checked: #3574f0;
 
-  /* Font */
-  --font-family: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', 'Consolas', 'Courier New', monospace;
-  --font-size: 12px;
-  --font-size-sm: 11px;
+  /* Type: sans for the interface, mono for logs, commands and paths */
+  --font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Code', 'JetBrains Mono', 'Consolas', 'Courier New', monospace;
+  --font-size: 13px;
+  --font-size-sm: 12px;
   --line-height: 1.5;
 
   /* Sizing */
+  --radius: 6px;
   --header-height: 28px;
-  --input-height: 28px;
+  --input-height: 30px;
   --filter-bar-height: 32px;
-  --section-gap: 6px;
+  --section-gap: 8px;
 }

@@ -1,6 +1,6 @@
 .container {
-  padding: 4px 8px;
-  background: var(--bg-secondary);
+  padding: 8px 16px;
+  background: var(--bg-primary);
   border-bottom: 1px solid var(--border-primary);
 }
 
@@ -8,14 +8,14 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 4px;
+  margin-bottom: 8px;
 }
 
 .textFilter {
   flex: 1;
-  height: 24px;
+  height: 28px;
   font-size: var(--font-size-sm);
-  border-radius: 3px;
+  border-radius: var(--radius);
 }
 
 .clearBtn {
@@ -23,9 +23,9 @@
   color: var(--fg-primary);
   border: 1px solid var(--border-primary);
   padding: 2px 10px;
-  border-radius: 3px;
+  border-radius: var(--radius);
   font-size: var(--font-size-sm);
-  height: 24px;
+  height: 28px;
 }
 .clearBtn:hover {
   background: var(--bg-hover);

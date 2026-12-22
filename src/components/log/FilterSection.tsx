@@ -75,13 +75,13 @@ export default function FilterSection() {
             <span>{level}</span>
           </label>
         ))}
-        <label className={styles.checkLabel} title="Show only UE logs">
+        <label className={styles.checkLabel} title="Show only lines tagged UE">
           <input
             type="checkbox"
             checked={processFilter}
             onChange={(e) => setProcessFilter(e.target.checked)}
           />
-          <span>Filter my mine</span>
+          <span>Unreal logs only</span>
         </label>
         <label className={styles.checkLabel} title="Prevent auto-scroll">
           <input

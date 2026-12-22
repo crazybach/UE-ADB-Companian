@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import CommandSection from '../command/CommandSection'
 import ShortcutEditorDialog from '../shortcuts/ShortcutEditorDialog'
 import type { CommandShortcut, CommandShortcutSaveInput } from '../../types/command-shortcut'
+import ToolHeader from '../common/ToolHeader'
+import { useProfileForm } from '../../hooks/use-profiles'
 import styles from './CommandPalette2Screen.module.css'
 
 type ConnectionMode = 'adb' | 'wifi'
@@ -10,10 +12,12 @@ const wait = (seconds: number) => new Promise((resolve) => {
   window.setTimeout(resolve, Math.max(0, seconds) * 1000)
 })
 
+const PROFILE_FIELDS = ['deviceIp', 'devicePort'] as const
+
 export default function CommandPalette2Screen() {
   const [connectionMode, setConnectionMode] = useState<ConnectionMode>('adb')
-  const [host, setHost] = useState('')
-  const [port, setPort] = useState('24002')
+  const form = useProfileForm(PROFILE_FIELDS)
+  const { deviceIp: host, devicePort: port } = form.values
   const [shortcuts, setShortcuts] = useState<CommandShortcut[]>([])
   const [switchStates, setSwitchStates] = useState<Record<string, boolean>>({})
   const [editorOpen, setEditorOpen] = useState(false)
@@ -229,7 +233,7 @@ export default function CommandPalette2Screen() {
 
   return (
     <div className={styles.container}>
-      <header className={styles.header}>Command Palette 2</header>
+      <ToolHeader title="Command Palette 2" form={form} />
 
       <main className={styles.content}>
         <section className={styles.section}>
@@ -241,11 +245,11 @@ export default function CommandPalette2Screen() {
             </div>
             <label className={styles.field}>
               <span>Device IP</span>
-              <input value={host} onChange={(event) => setHost(event.target.value)} placeholder="10.183.74.103" disabled={connectionMode === 'adb'} spellCheck={false} />
+              <input value={host} onChange={(event) => form.setValue('deviceIp', event.target.value)} placeholder="10.183.74.103" disabled={connectionMode === 'adb'} spellCheck={false} />
             </label>
             <label className={styles.portField}>
               <span>Port</span>
-              <input value={port} onChange={(event) => setPort(event.target.value)} inputMode="numeric" disabled={connectionMode === 'adb'} spellCheck={false} />
+              <input value={port} onChange={(event) => form.setValue('devicePort', event.target.value)} inputMode="numeric" disabled={connectionMode === 'adb'} spellCheck={false} />
             </label>
           </div>
         </section>

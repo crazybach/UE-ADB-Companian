@@ -1,15 +1,54 @@
-.layout {
+.shell {
   display: flex;
   flex-direction: column;
-  height: calc(100% - 28px);
+  height: 100%;
   overflow: hidden;
 }
 
+.body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .inputArea {
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: var(--section-gap);
-  padding: 6px 8px;
-  background: var(--bg-secondary);
+  padding: 12px 16px;
   border-bottom: 1px solid var(--border-primary);
+}
+
+.statusBar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 26px;
+  padding: 0 16px;
+  color: var(--fg-muted);
+  background: var(--bg-secondary);
+  border-top: 1px solid var(--border-primary);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+
+.message,
+.failed {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.failed {
+  color: var(--log-error);
 }

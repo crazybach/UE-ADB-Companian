@@ -48,11 +48,26 @@ input, select, textarea {
   font-family: var(--font-family);
   font-size: var(--font-size);
   outline: none;
-  padding: 2px 6px;
+  padding: 2px 8px;
+  border-radius: var(--radius);
+}
+
+input::placeholder, textarea::placeholder {
+  color: var(--fg-muted);
+  opacity: 0.75;
+}
+
+input:disabled, select:disabled, textarea:disabled {
+  opacity: 0.55;
+}
+
+textarea, pre, code {
+  font-family: var(--font-mono);
 }
 
 input:focus, select:focus, textarea:focus {
   border-color: var(--border-focus);
+  box-shadow: 0 0 0 1px var(--border-focus);
 }
 
 /* Button base */
@@ -62,6 +77,16 @@ button {
   cursor: pointer;
   border: none;
   outline: none;
+}
+
+button:focus-visible, input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 /* Selection */
