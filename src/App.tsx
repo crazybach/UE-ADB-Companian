@@ -15,6 +15,7 @@ import RemoteCommandScreen from './components/screens/RemoteCommandScreen'
 import NiagaraDebuggerScreen from './components/screens/NiagaraDebuggerScreen'
 import SchedulerScreen from './components/screens/SchedulerScreen'
 import CommandPalette2Screen from './components/screens/CommandPalette2Screen'
+import AssetPreviewScreen from './components/screens/AssetPreviewScreen'
 
 export default function App() {
   return (
@@ -38,6 +39,7 @@ export default function App() {
         <Route path="/remote-command" element={<RemoteCommandScreen />} />
         <Route path="/niagara-debugger" element={<NiagaraDebuggerScreen />} />
         <Route path="/palette-2" element={<CommandPalette2Screen />} />
+        <Route path="/asset-preview" element={<AssetPreviewScreen />} />
       </Routes>
     </HashRouter>
   )

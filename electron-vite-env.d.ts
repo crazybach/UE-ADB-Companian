@@ -302,6 +302,12 @@ interface ElectronAPI {
   saveCommandShortcut: (shortcut: CommandShortcutSaveInput) => Promise<CommandShortcutSaveResult>
   deleteCommandShortcut: (id: string) => Promise<{ success: boolean; error?: string }>
 
+  loadAssetPreview: () => Promise<import('./src/types/asset-preview').AssetPreviewConfigResult>
+  runAssetPreview: (
+    action: import('./src/types/asset-preview').AssetPreviewAction,
+  ) => Promise<import('./src/types/asset-preview').AssetPreviewActionResult>
+  openAssetPreviewFolder: () => Promise<{ success: boolean; error?: string }>
+
   onLogcatBatch: (callback: (lines: string[]) => void) => () => void
   onLogcatStatus: (callback: (status: 'started' | 'stopped' | 'error', message?: string) => void) => () => void
   onLogcatError: (callback: (message: string) => void) => () => void

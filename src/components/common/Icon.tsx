@@ -1,6 +1,7 @@
 /** 16px stroke icons, inlined so the app needs no icon dependency. */
 const PATHS = {
   terminal: 'M2.5 3.5h11v9h-11z M5 6.5l2 1.5-2 1.5 M8.5 9.5h2.5',
+  eye: 'M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
   play: 'M5 3.5v9l7-4.5z',
   clock: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12z M8 4.8V8l2.2 1.6',
   camera: 'M2.5 5h2.7l1-1.5h3.6l1 1.5h2.7v7.5h-11z M8 10.7a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z',

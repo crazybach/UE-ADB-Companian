@@ -91,6 +91,11 @@ const electronAPI = {
   saveCommandShortcut: (shortcut: Record<string, unknown>) => ipcRenderer.invoke('shortcuts:save', shortcut),
   deleteCommandShortcut: (id: string) => ipcRenderer.invoke('shortcuts:delete', id),
 
+  // Asset Preview
+  loadAssetPreview: () => ipcRenderer.invoke('asset-preview:load'),
+  runAssetPreview: (action: Record<string, unknown>) => ipcRenderer.invoke('asset-preview:run', action),
+  openAssetPreviewFolder: () => ipcRenderer.invoke('asset-preview:open-folder'),
+
   // Logcat events (main → renderer)
   onLogcatBatch: (callback: (lines: string[]) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, lines: string[]) => callback(lines)

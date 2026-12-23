@@ -11,7 +11,7 @@ import { getAppRoot, getSharedShortcutsDir } from './paths'
 
 /** Command Palette 2 shortcut files, shared by the app, CLI and MCP server. */
 
-function getDataPath(): string {
+export function getDataPath(): string {
   const packaged = path.join(getAppRoot(), 'resources', 'data')
   return fs.existsSync(packaged) ? packaged : path.join(getAppRoot(), 'src', 'data')
 }
@@ -22,7 +22,7 @@ function getLegacyShortcutsPath(): string {
   return path.join(getHomeDir(), 'shortcuts')
 }
 
-function getShortcutsPath(): string {
+export function getShortcutsPath(): string {
   // Shortcuts live under the app root (`config/shortcuts`) so the Command
   // Palette 2 button configs travel with the app folder and can be shared
   // with others by copying the folder or committing it to git.

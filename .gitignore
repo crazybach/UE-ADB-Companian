@@ -9,6 +9,10 @@ thumbs.db
 .claude/*
 !.claude/skills/
 
+# Asset Preview mesh list: holds the game's internal asset names, so each user
+# builds it with scripts/generate-asset-preview-list.mjs
+static-meshes.json
+
 # Old Python project (not part of this build)
 src/ue_console_adb/
 src/ue_console_adb.py

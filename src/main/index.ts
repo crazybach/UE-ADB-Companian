@@ -2,6 +2,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, net, shell
 import { execFile } from 'child_process'
 import path from 'path'
 import fs from 'fs'
+import { AssetPreviewService, getAssetPreviewDir, loadPreviewAssets, loadPreviewSettings } from '../core/asset-preview'
 import {
   deleteProfile,
   detectWorkspace,
@@ -26,6 +27,7 @@ import {
 import { formatTimestampForFilename, getBundledScriptsDir, getCliPath, getSkillDir } from '../core/paths'
 import { deleteSchedule, ensureRunner, listSchedules, readHistory, saveSchedule } from '../core/scheduler'
 import { deleteCommandShortcut, listCommandShortcuts, saveCommandShortcut } from '../core/shortcuts'
+import type { AssetPreviewAction, AssetPreviewConfigResult } from '../types/asset-preview'
 import type { EnvProfile, ProfilePicker } from '../types/profile'
 import type { ScheduleSaveInput } from '../types/schedule'
 import { isToolWindowKey, TOOL_WINDOWS, type ToolWindowKey } from '../types/tool-windows'
@@ -45,6 +47,7 @@ import type { CommandShortcutSaveInput } from '../types/command-shortcut'
 let mainWindow: BrowserWindow | null = null
 const toolWindows = new Map<ToolWindowKey, BrowserWindow>()
 
+const assetPreview = new AssetPreviewService()
 let adbManager: AdbManager
 let deviceMonitor: DeviceMonitor
 
@@ -1091,6 +1094,31 @@ function setupIpcHandlers(): void {
   })
 
   // ── Logcat ──
+
+  ipcMain.handle('asset-preview:load', async (): Promise<AssetPreviewConfigResult> => {
+    const state = assetPreview.getState()
+    try {
+      return { success: true, settings: loadPreviewSettings(), assets: loadPreviewAssets(), state }
+    } catch (error) {
+      return { success: false, assets: [], state, error: error instanceof Error ? error.message : String(error) }
+    }
+  })
+  ipcMain.handle('asset-preview:run', async (_event, action: AssetPreviewAction) => {
+    try {
+      if (!connectedDevice) throw new Error('No ADB device is selected.')
+      return await assetPreview.run(connectedDevice, loadPreviewSettings(), action)
+    } catch (error) {
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : String(error),
+        state: assetPreview.getState(),
+      }
+    }
+  })
+  ipcMain.handle('asset-preview:open-folder', async () => {
+    const error = await shell.openPath(getAssetPreviewDir())
+    return { success: !error, error: error || undefined }
+  })
 
   ipcMain.handle('adb:start-logcat', async () => {
     adbManager.startLogcat()

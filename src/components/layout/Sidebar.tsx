@@ -14,6 +14,7 @@ const GROUPS: { title: string; items: NavItem[]; collapsed?: boolean }[] = [
     title: 'Run',
     items: [
       { key: 'palette-2', icon: 'terminal', label: 'Command Palette' },
+      { key: 'asset-preview', icon: 'eye' },
       { key: 'auto-test', icon: 'play' },
       { key: 'scheduler', icon: 'clock' },
     ],

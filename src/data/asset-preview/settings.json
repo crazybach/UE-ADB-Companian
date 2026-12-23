@@ -1,0 +1,15 @@
+{
+  "sceneCommand": "readytorental 20013 0 0 0 0 0 0",
+  "sceneMap": "/Game/Maps/LasVegas01/Main_LasVegas01",
+  "location": { "x": 66.26, "y": 0, "z": 400 },
+  "cameraAngles": [15, 30, 45],
+  "cameraYaw": 0,
+  "cameraPresets": [
+    { "label": "Near", "meters": 10 },
+    { "label": "Mid", "meters": 50 },
+    { "label": "Far", "meters": 100 }
+  ],
+  "zStepMeters": 1,
+  "rotateStepDegrees": 5,
+  "spinDegreesPerSecond": 45
+}
