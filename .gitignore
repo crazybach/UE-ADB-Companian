@@ -21,3 +21,6 @@ tests/
 __pycache__/
 *.pyc
 .trae/
+
+# Results of static mesh checks: pictures and names of internal game assets
+runs/

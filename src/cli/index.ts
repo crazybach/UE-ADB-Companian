@@ -1,3 +1,4 @@
+import { runMeshCheck } from '../core/mesh-check'
 import { runDaemon } from '../core/scheduler'
 import { runMcpServer } from './mcp'
 import { callTool, findTool, formatData, TOOLS, type JsonSchema } from './tools'
@@ -39,6 +40,10 @@ async function main(): Promise<number> {
   }
   if (command === 'daemon') {
     await runDaemon()
+    return 0
+  }
+  if (command === 'mesh-check') {
+    await runMeshCheck(name, rest[0], rest[1])
     return 0
   }
   if (command === 'tools') {

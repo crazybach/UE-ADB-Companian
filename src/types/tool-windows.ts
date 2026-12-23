@@ -10,7 +10,7 @@ export const TOOL_WINDOWS = {
   'palette-2': { title: 'Command Palette 2', route: '/palette-2', width: 1080, height: 760 },
   'auto-test': { title: 'Auto Test', route: '/auto-test', width: 980, height: 740 },
   scheduler: { title: 'Scheduler', route: '/scheduler', width: 1060, height: 740 },
-  'asset-preview': { title: 'Asset Preview', route: '/asset-preview', width: 720, height: 900 },
+  'asset-preview': { title: 'Asset Preview', route: '/asset-preview', width: 720, height: 1000 },
   capture: { title: 'Screen Capture', route: '/capture', width: 900, height: 660 },
   'pull-logs': { title: 'Pull Logs', route: '/pull-logs', width: 820, height: 520 },
   'cotf-server': { title: 'COTF Server', route: '/cotf-server', width: 860, height: 600 },

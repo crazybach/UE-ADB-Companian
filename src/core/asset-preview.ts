@@ -4,21 +4,26 @@ import {
   addTriangleCounts,
   buildBoundsCommands,
   buildCameraCommand,
+  buildFitCommand,
+  FIT_FIELD_OF_VIEW,
   buildLocationCommand,
   buildRotateCommand,
   isValidAssetPath,
   parseBounds,
+  parseCollision,
   parseGetAll,
   parseMeshList,
   parsePreviewAssets,
   parsePreviewSettings,
 } from '../services/asset-preview'
 import type {
+  CollisionKind,
   AssetPreviewAction,
   AssetPreviewActionResult,
   AssetPreviewSettings,
   AssetPreviewState,
   MeshBounds,
+  MeshCollision,
   MeshLod,
   PreviewAsset,
 } from '../types/asset-preview'
@@ -32,6 +37,28 @@ const ACTOR_LOST = 'The preview asset is no longer in the level. Choose it again
 /** Gives the render thread time to log a frame before the next command. */
 const NEXT_FRAMES = Symbol('next frames')
 type ScriptStep = string | typeof NEXT_FRAMES
+
+const COLLISION_NOTE: Record<CollisionKind, string> = {
+  shapes: 'Collision shown for the whole level.',
+  triangles: 'Collision shown, but not for this mesh: it collides with its own triangles, which packaged builds cannot draw.',
+  none: 'Collision shown, but this mesh has no simple collision shapes.',
+}
+
+/** The sun and the sky light every mesh the same way. Lamps of the level stay off. */
+const LIGHTS = ['DirectionalLight', 'SkyLight']
+const DEBUG_CAMERA_QUERY = 'getall DebugCameraController Player'
+
+const DEBUG_HUD_QUERY = 'getall DebugCameraHUD bShowHUD'
+const DEBUG_PAWN_QUERY = 'getall DebugCameraController SpectatorPawn'
+
+function findDebugPawn(lines: string[]): string | null {
+  const pawns = parseGetAll(lines, 'SpectatorPawn').flatMap((row) => row.value.match(/'([^']+)'/)?.[1] ?? [])
+  return pawns[0] ?? null
+}
+
+function hasDebugCamera(lines: string[]): boolean {
+  return parseGetAll(lines, 'Player').some((row) => row.value !== '' && row.value !== 'None')
+}
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -86,6 +113,8 @@ interface Session {
   bounds: MeshBounds | null
   boundsVisible: boolean
   boundsBox: string | null
+  collision: MeshCollision | null
+  castShadow: boolean
 }
 
 /** The preview actor vanished, normally because the game changed map or restarted. */
@@ -99,6 +128,10 @@ export class AssetPreviewService {
   private session: Session | null = null
   private queue: Promise<unknown> = Promise.resolve()
   private markerId = 0
+  private collisionVisible = false
+  /** The debug camera pawn whose camera boom has been removed. */
+  private boomlessPawn: string | null = null
+  private debugInfoVisible = false
 
   getState(): AssetPreviewState {
     return {
@@ -109,6 +142,10 @@ export class AssetPreviewService {
       forcedLod: this.session?.forcedLod ?? null,
       bounds: this.session?.bounds ?? null,
       boundsVisible: this.session?.boundsVisible ?? false,
+      collision: this.session?.collision ?? null,
+      collisionVisible: this.collisionVisible,
+      castShadow: this.session?.castShadow ?? true,
+      debugInfoVisible: this.debugInfoVisible,
     }
   }
 
@@ -143,15 +180,33 @@ export class AssetPreviewService {
         return this.setLod(serial, action.index)
       case 'bounds':
         return this.setBounds(serial, action.visible)
-      case 'camera': {
-        await this.setDebugCamera(serial, true)
-        await this.query(serial, [
-          buildCameraCommand(settings, this.session?.zOffsetMeters ?? 0, action.meters, action.degrees),
-        ])
-        return `Camera ${action.meters} m from the asset, looking down ${action.degrees} degrees.`
+      case 'collision':
+        return this.setCollision(serial, action.visible)
+      case 'shadow': {
+        const session = this.requireSession()
+        await this.call(serial, [`ke ${session.actor}.StaticMeshComponent0 SetCastShadow ${action.enabled}`])
+        session.castShadow = action.enabled
+        return action.enabled ? 'Dynamic shadow on.' : 'Dynamic shadow off.'
       }
+      case 'debug-info':
+        this.debugInfoVisible = action.visible
+        await this.query(serial, this.buildDebugInfoCommands(await this.query(serial, [DEBUG_HUD_QUERY])))
+        return action.visible ? 'Debug camera info shown.' : 'Debug camera info hidden.'
+      case 'camera':
+        await this.moveCamera(serial, buildCameraCommand(settings, action.meters, action.degrees))
+        return `Camera ${action.meters} m away, looking down ${action.degrees} degrees.`
+      case 'fit-camera': {
+        const session = this.requireSession()
+        if (!session.bounds) throw new Error('The game did not report bounds for this mesh.')
+        await this.moveCamera(serial, buildFitCommand(settings, session.bounds, action, session.zOffsetMeters))
+        // An exec of the active player controller, so it has to follow the start of the debug camera.
+        await this.query(serial, [`fov ${FIT_FIELD_OF_VIEW}`])
+        return 'Camera fitted to the bounds of the mesh.'
+      }
+      case 'isolate':
+        return this.isolate(serial)
       case 'exit-camera':
-        await this.setDebugCamera(serial, false)
+        await this.leaveDebugCamera(serial)
         return 'Returned to the game camera.'
       case 'move-z': {
         const session = this.requireSession()
@@ -174,6 +229,33 @@ export class AssetPreviewService {
     }
   }
 
+  private async moveCamera(serial: string, move: string): Promise<void> {
+    // Sliders send this repeatedly, so check and move in one round trip.
+    const lines = await this.query(serial, [DEBUG_CAMERA_QUERY, DEBUG_PAWN_QUERY, move])
+    const active = hasDebugCamera(lines)
+    if (!active || findDebugPawn(lines) !== this.boomlessPawn) await this.prepareDebugCamera(serial, active, move)
+  }
+
+  /**
+   * Hides every actor at once and shows only the sun, the sky light and the preview asset again. The HUD command belongs to
+   * the player controller, which the debug camera replaces, so that camera has to be off for a moment.
+   */
+  private async isolate(serial: string): Promise<string> {
+    await this.leaveDebugCamera(serial)
+    const lines = await this.query(serial, [
+      'ToggleBattleHUDVisibility',
+      'DisableAllScreenMessages',
+      ...LIGHTS.map((name) => `getall ${name} bHidden`),
+    ])
+    const lights = parseGetAll(lines, 'bHidden').filter((row) => row.value === 'False').map((row) => row.object)
+    const visible = this.session ? [...lights, this.session.actor] : lights
+    await this.call(serial, [
+      'ke * SetActorHiddenInGame true',
+      ...visible.map((object) => `ke ${object} SetActorHiddenInGame false`),
+    ], 20_000)
+    return 'Only the preview asset is visible. Open the preview scene to see the level again.'
+  }
+
   private requireSession(): Session {
     if (!this.session) throw new Error('Choose an asset first.')
     return this.session
@@ -181,7 +263,8 @@ export class AssetPreviewService {
 
   private async openScene(serial: string, settings: AssetPreviewSettings): Promise<string> {
     // The debug camera replaces the player controller, which is what receives this cheat.
-    await this.setDebugCamera(serial, false)
+    await this.leaveDebugCamera(serial)
+    await this.setCollision(serial, false)
     const since = await this.send(serial, [settings.sceneCommand])
     this.session = null
     const loaded = `Load map complete ${settings.sceneMap}`
@@ -235,6 +318,8 @@ export class AssetPreviewService {
       bounds: null,
       boundsVisible: false,
       boundsBox: null,
+      collision: null,
+      castShadow: true,
     }
   }
 
@@ -245,6 +330,9 @@ export class AssetPreviewService {
       `ke ${component} SetStaticMesh ${meshPath}`,
       `getall StaticMeshComponent StaticMesh outer=${objectName(session.actor)}`,
       `getall StaticMesh ExtendedBounds name=${name}`,
+      `getall BodySetup AggGeom outer=${name}`,
+      `getall BodySetup CollisionTraceFlag outer=${name}`,
+      `getall BodySetup DefaultInstance outer=${name}`,
     ], 20_000)
     if (lines.some((line) => line.includes(OBJECT_NOT_FOUND))) throw new ActorLostError(ACTOR_LOST)
     const shown = parseGetAll(lines, 'StaticMesh').find((row) => row.object === component)
@@ -257,6 +345,14 @@ export class AssetPreviewService {
     session.lods = null
     const bounds = parseGetAll(lines, 'ExtendedBounds').find((row) => row.object === meshPath)
     session.bounds = bounds ? parseBounds(bounds.value) : null
+    const readBody = (property: string) =>
+      parseGetAll(lines, property).find((row) => row.object.startsWith(`${meshPath}:`))?.value
+    const shapes = readBody('AggGeom')
+    session.collision = shapes === undefined ? null : parseCollision(
+      shapes,
+      readBody('CollisionTraceFlag') ?? '',
+      readBody('DefaultInstance') ?? '',
+    )
     if (session.forcedLod !== null) await this.setLod(serial, null)
     if (session.boundsVisible) await this.setBounds(serial, session.bounds !== null)
     return `Showing ${name}.`
@@ -270,9 +366,11 @@ export class AssetPreviewService {
     const session = this.requireSession()
     const meshPath = session.meshPath
     if (!meshPath) throw new Error('Choose an asset first.')
-    const lods = parseMeshList(await this.query(serial, ['ListStaticMeshes -csv']), meshPath)
-    if (!lods) throw new Error('The game did not report details for this mesh.')
+    const row = parseMeshList(await this.query(serial, ['ListStaticMeshes -csv']), meshPath)
+    if (!row) throw new Error('The game did not report details for this mesh.')
+    const { lods, shapeCount, complexVertices } = row
     session.lods = lods
+    if (session.collision) session.collision = { ...session.collision, shapeCount, complexVertices }
 
     const probe = await this.addComponent(serial, session, 'HierarchicalInstancedStaticMeshComponent', 'StaticMesh')
     try {
@@ -288,7 +386,7 @@ export class AssetPreviewService {
       await this.query(serial, [`ke ${probe} K2_DestroyComponent ${probe}`])
     }
     if (session.lods.some((lod) => lod.triangles === null)) {
-      return 'Triangle counts need the asset in view. Press a camera button, then Refresh Info.'
+      return 'Triangle counts need the asset in view. Press Preview Camera, then Refresh Info.'
     }
     return `${objectName(meshPath)}: ${lods.length} LOD${lods.length === 1 ? '' : 's'}.`
   }
@@ -310,7 +408,6 @@ export class AssetPreviewService {
         await this.call(serial, [
           `ke ${session.boundsBox} SetCollisionEnabled NoCollision`,
           `set ${session.boundsBox} ShapeColor (R=0,G=255,B=0,A=255)`,
-          `ke ${session.boundsBox} SetLineThickness 4`,
         ])
       }
       await this.call(serial, buildBoundsCommands(session.boundsBox, session.bounds))
@@ -318,6 +415,17 @@ export class AssetPreviewService {
     if (session.boundsBox) await this.call(serial, [`ke ${session.boundsBox} SetHiddenInGame ${!visible} false`])
     session.boundsVisible = visible
     return visible ? 'Bounds shown.' : 'Bounds hidden.'
+  }
+
+  private async setCollision(serial: string, visible: boolean): Promise<string> {
+    // 2 hands the flag back to the engine default.
+    const value = visible ? 1 : 2
+    const lines = await this.query(serial, [`ShowFlag.Collision ${value}`])
+    if (!lines.some((line) => line.includes(`ShowFlag.Collision = "${value}"`))) {
+      throw new Error('This build cannot show collision.')
+    }
+    this.collisionVisible = visible
+    return visible ? COLLISION_NOTE[this.session?.collision?.kind ?? 'shapes'] : 'Collision hidden.'
   }
 
   /** Attaches a component to the preview actor and returns its object path. */
@@ -343,18 +451,45 @@ export class AssetPreviewService {
     return enabled ? `Rotating at ${rate} degrees per second.` : 'Rotation stopped.'
   }
 
-  private async isDebugCameraActive(serial: string): Promise<boolean> {
-    const lines = await this.query(serial, ['getall DebugCameraController Player'])
-    return parseGetAll(lines, 'Player').some((row) => row.value !== '' && row.value !== 'None')
+  /** toggledebugcamera only toggles, so check the current state before sending it. */
+  private async leaveDebugCamera(serial: string): Promise<void> {
+    if (!hasDebugCamera(await this.query(serial, [DEBUG_CAMERA_QUERY]))) return
+    const lines = await this.query(serial, ['toggledebugcamera', DEBUG_CAMERA_QUERY])
+    if (hasDebugCamera(lines)) throw new Error('The debug camera did not stop.')
   }
 
-  /** toggledebugcamera only toggles, so check the current state before sending it. */
-  private async setDebugCamera(serial: string, enabled: boolean): Promise<void> {
-    if (await this.isDebugCameraActive(serial) === enabled) return
-    await this.query(serial, ['toggledebugcamera'])
-    if (await this.isDebugCameraActive(serial) !== enabled) {
-      throw new Error(enabled ? 'The debug camera did not start.' : 'The debug camera did not stop.')
-    }
+  /**
+   * Starts the debug camera if needed and sets up its new pawn. The game's spectator pawn
+   * carries its camera on a boom, well behind and above the position given to
+   * debugcamsettransform, so the view misses its target until the boom is removed.
+   */
+  private async prepareDebugCamera(serial: string, active: boolean, move: string): Promise<void> {
+    const lines = await this.query(serial, [
+      ...(active ? [] : ['toggledebugcamera']),
+      DEBUG_CAMERA_QUERY,
+      DEBUG_PAWN_QUERY,
+      'getall SpringArmComponent TargetArmLength',
+      DEBUG_HUD_QUERY,
+    ])
+    if (!hasDebugCamera(lines)) throw new Error('The debug camera did not start.')
+    const pawn = findDebugPawn(lines)
+    const booms = parseGetAll(lines, 'TargetArmLength').filter((row) => pawn && row.object.startsWith(`${pawn}.`))
+    await this.query(serial, [
+      ...this.buildDebugInfoCommands(lines),
+      ...booms.flatMap(({ object }) => [
+        `set ${object} TargetArmLength 0`,
+        `set ${object} SocketOffset (X=0,Y=0,Z=0)`,
+        `set ${object} TargetOffset (X=0,Y=0,Z=0)`,
+      ]),
+      move,
+    ])
+    this.boomlessPawn = pawn
+  }
+
+  /** Shows or hides the text the debug camera draws. The game's own HUD is separate and stays. */
+  private buildDebugInfoCommands(lines: string[]): string[] {
+    return parseGetAll(lines, 'bShowHUD')
+      .map(({ object }) => `set ${object} bShowHUD ${this.debugInfoVisible ? 'True' : 'False'}`)
   }
 
   /** Runs commands aimed at the preview actor and fails if the engine rejected any of them. */

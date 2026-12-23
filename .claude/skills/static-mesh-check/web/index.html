@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Static mesh check</title>
+<link rel="stylesheet" href="web/app.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- Input: the difference of two pictures. Output: red where it is above the tolerance, black elsewhere. -->
+  <filter id="mismatch" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feColorMatrix id="mismatch-matrix" type="matrix" values="255 255 255 0 -40 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1"/>
+  </filter>
+</svg>
+<header id="bar"></header>
+<main id="page"></main>
+<dialog id="detail" aria-label="Picture"></dialog>
+<script src="web/runs.js"></script>
+<script src="web/compare.js"></script>
+<script src="web/app.js"></script>
+</body>
+</html>

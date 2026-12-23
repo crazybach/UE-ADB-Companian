@@ -37,7 +37,7 @@ Run `npm run build` once, then:
 claude mcp add --scope user remote-auto-test -- node <repo>/out/main/cli.js mcp
 ```
 
-This repository's `.mcp.json` already registers the server for sessions opened here. **Settings > AI integration** shows ready-to-copy setup for other clients and the location of the skill (`.claude/skills/remote-auto-test`).
+This repository's `.mcp.json` already registers the server for sessions opened here. **Settings > AI integration** shows ready-to-copy setup for other clients and the location of the skills (`.claude/skills`): `remote-auto-test` for controlling the game, and `static-mesh-check` for checking LODs, bounds and collision of static meshes and comparing two builds.
 
 Claude Code asks before each tool call by default. To run without prompts, add `mcp__remote-auto-test__*` to `permissions.allow` in your Claude Code settings. The tools include raw adb shell access, so allow this only for devices you are happy for an agent to control.
 

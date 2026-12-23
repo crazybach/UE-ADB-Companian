@@ -12,6 +12,7 @@ import {
 } from '../core/adb'
 import { loadProfileState, readConfig, resolveProfile, saveProfile, setActiveProfile } from '../core/config-store'
 import { getCaptureDir, normalizeSteps, runSteps, type RunStepsResult } from '../core/jobs'
+import { getMeshCheckProgress, requestMeshCheckStop, startMeshCheck, writeMeshCheckReport } from '../core/mesh-check'
 import {
   buildCommandLine,
   captureMemreport,
@@ -284,6 +285,36 @@ export const TOOLS: Tool[] = [
     handler: async ({ outputDir, device }) => {
       const imagePath = await captureScreenshot(outputDir || getCaptureDir(), await resolveDevice(device))
       return { data: { path: imagePath }, imagePath }
+    },
+  },
+  {
+    name: 'static_mesh_check',
+    description: 'Show static meshes of the asset list one by one on the device, alone and framed by their bounds, and record pictures, LODs, bounds and collision. Runs in the background and returns the run folder at once; the report can compare two builds. Read the static-mesh-check skill first.',
+    inputSchema: object({
+      max: { type: 'integer', minimum: 0, description: 'Assets, spread evenly over the list. Default 20, 0 = all.' },
+      filter: { type: 'string', description: 'Only assets whose path contains all of these words.' },
+      names: { type: 'array', items: { type: 'string' }, description: 'Exactly these asset names or paths.' },
+      sameAs: { type: 'string', description: 'Run folder: check the same assets again, for comparing builds.' },
+      resume: { type: 'string', description: 'Run folder: continue a stopped run.' },
+      outputDir: { type: 'string', description: 'Report site folder. Defaults to runs/static-mesh-check in the data folder.' },
+      profile: PROFILE,
+      device: DEVICE,
+    }),
+    handler: async ({ max = 20, ...options }) => ({ data: await startMeshCheck({ max, ...options }) }),
+  },
+  {
+    name: 'static_mesh_check_status',
+    description: 'Progress of a static mesh check. Can also stop it, or write its report again.',
+    inputSchema: object({
+      runDir: { type: 'string', description: 'Defaults to the last run.' },
+      stop: { type: 'boolean', description: 'Stop after the current asset. Continue later with resume.' },
+      report: { type: 'boolean', description: 'Write the report again.' },
+    }),
+    handler: async ({ runDir, stop, report }) => {
+      const run = getMeshCheckProgress(runDir)
+      if (!run) throw new Error('No static mesh check found.')
+      if (stop && run.progress.state === 'running') requestMeshCheckStop(run.runDir)
+      return { data: { runDir: run.runDir, ...run.progress, ...(report ? { report: await writeMeshCheckReport(run.runDir) } : {}) } }
     },
   },
   {

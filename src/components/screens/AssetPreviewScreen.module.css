@@ -110,3 +110,13 @@
 .table .activeRow {
   background: var(--bg-active);
 }
+
+.slider {
+  width: 320px;
+  accent-color: var(--btn-bg);
+}
+
+.value {
+  min-width: 48px;
+  font-variant-numeric: tabular-nums;
+}

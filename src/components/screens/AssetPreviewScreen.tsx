@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AssetPreviewAction,
   AssetPreviewSettings,
@@ -15,6 +15,10 @@ const EMPTY_STATE: AssetPreviewState = {
   forcedLod: null,
   bounds: null,
   boundsVisible: false,
+  collision: null,
+  collisionVisible: false,
+  castShadow: true,
+  debugInfoVisible: false,
   zOffsetMeters: 0,
   spinning: false,
 }
@@ -28,7 +32,9 @@ export default function AssetPreviewScreen() {
   const [selected, setSelected] = useState('')
   const [preview, setPreview] = useState<AssetPreviewState>(EMPTY_STATE)
   const [angle, setAngle] = useState(45)
-  const [distance, setDistance] = useState<number | null>(null)
+  const [distance, setDistance] = useState(10)
+  const cameraTarget = useRef<{ meters: number; degrees: number } | null>(null)
+  const cameraMoving = useRef(false)
   const [device, setDevice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState({ text: 'Loading...', error: false })
@@ -41,9 +47,7 @@ export default function AssetPreviewScreen() {
       setStatus({ text: result.error || 'Failed to load Asset Preview config.', error: true })
       return
     }
-    const { cameraAngles } = result.settings
     setSettings(result.settings)
-    setAngle((current) => cameraAngles.includes(current) ? current : cameraAngles[cameraAngles.length - 1])
     setAssets(result.assets)
     setStatus(result.assets.length
       ? { text: `${result.assets.length} assets loaded.`, error: false }
@@ -95,11 +99,29 @@ export default function AssetPreviewScreen() {
     }
   }, [run])
 
-  const moveCamera = useCallback((meters: number, degrees: number) => {
+  // Dragging changes the value faster than the game answers, so skip to the newest one.
+  // This leaves `busy` alone because disabling the slider would end the drag.
+  const moveCamera = useCallback(async (meters: number, degrees: number) => {
     setDistance(meters)
     setAngle(degrees)
-    void run({ type: 'camera', meters, degrees }, 'Moving camera...')
-  }, [run])
+    cameraTarget.current = { meters, degrees }
+    if (cameraMoving.current) return
+    cameraMoving.current = true
+    try {
+      while (cameraTarget.current) {
+        const target = cameraTarget.current
+        cameraTarget.current = null
+        const result = await window.electronAPI.runAssetPreview({ type: 'camera', ...target })
+        setStatus({ text: result.message, error: !result.success })
+        if (!result.success) cameraTarget.current = null
+      }
+    } catch (error) {
+      cameraTarget.current = null
+      setStatus({ text: error instanceof Error ? error.message : 'Command failed.', error: true })
+    } finally {
+      cameraMoving.current = false
+    }
+  }, [])
 
   const disabled = busy || !device || !settings
   const assetDisabled = disabled || !preview.meshPath
@@ -173,6 +195,9 @@ export default function AssetPreviewScreen() {
               </button>
             ))}
             <button className={tool.secondary} type="button" disabled={assetDisabled} onClick={() => void run({ type: 'mesh-info' }, 'Reading mesh info...')}>Refresh Info</button>
+          </div>
+          <div className={styles.row}>
+            <span className={styles.label}>Show</span>
             <label className={styles.toggle}>
               <input
                 type="checkbox"
@@ -180,7 +205,25 @@ export default function AssetPreviewScreen() {
                 disabled={assetDisabled}
                 onChange={(event) => void run({ type: 'bounds', visible: event.target.checked }, 'Updating bounds...')}
               />
-              Show bounds
+              Bounds
+            </label>
+            <label className={styles.toggle} title="Draws the collision of everything in the level">
+              <input
+                type="checkbox"
+                checked={preview.collisionVisible}
+                disabled={disabled}
+                onChange={(event) => void run({ type: 'collision', visible: event.target.checked }, 'Updating collision...')}
+              />
+              Collision
+            </label>
+            <label className={styles.toggle}>
+              <input
+                type="checkbox"
+                checked={preview.castShadow}
+                disabled={assetDisabled}
+                onChange={(event) => void run({ type: 'shadow', enabled: event.target.checked }, 'Updating shadow...')}
+              />
+              Dynamic shadow
             </label>
           </div>
           {preview.lods && (
@@ -204,6 +247,22 @@ export default function AssetPreviewScreen() {
               </tbody>
             </table>
           )}
+          {preview.collision && (
+            <table className={styles.table}>
+              <thead>
+                <tr><th>Collision</th><th>Shape type</th><th>Complex verts</th><th>Mode</th><th>Asset default</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>{formatCount(preview.collision.shapeCount)}</td>
+                  <td>{preview.collision.shapeTypes.join(', ') || 'None'}</td>
+                  <td>{formatCount(preview.collision.complexVertices)}</td>
+                  <td>{preview.collision.mode}</td>
+                  <td>{preview.collision.enabled}</td>
+                </tr>
+              </tbody>
+            </table>
+          )}
           {preview.bounds && (
             <span className={styles.muted}>
               Size {preview.bounds.extent.map((value) => (value * 2 / 100).toFixed(2)).join(' x ')} m
@@ -214,35 +273,45 @@ export default function AssetPreviewScreen() {
         <section className={styles.section}>
           <h2>Camera</h2>
           <div className={styles.row}>
-            <span className={styles.label}>Look down</span>
-            {settings?.cameraAngles.map((degrees) => (
-              <button
-                key={degrees}
-                className={`${tool.secondary} ${angle === degrees ? styles.active : ''}`}
-                type="button"
-                aria-pressed={angle === degrees}
-                disabled={disabled}
-                onClick={() => moveCamera(distance ?? settings.cameraPresets[0].meters, degrees)}
-              >
-                {degrees}°
-              </button>
-            ))}
+            <label className={styles.label} htmlFor="camera-angle">Look down</label>
+            <input
+              id="camera-angle"
+              className={styles.slider}
+              type="range"
+              min={0}
+              max={90}
+              value={angle}
+              disabled={disabled}
+              onChange={(event) => void moveCamera(distance, Number(event.target.value))}
+            />
+            <output className={styles.value} htmlFor="camera-angle">{angle}°</output>
           </div>
           <div className={styles.row}>
-            <span className={styles.label}>Distance</span>
-            {settings?.cameraPresets.map((preset) => (
-              <button
-                key={`${preset.label}-${preset.meters}`}
-                className={`${tool.secondary} ${distance === preset.meters ? styles.active : ''}`}
-                type="button"
-                aria-pressed={distance === preset.meters}
+            <label className={styles.label} htmlFor="camera-distance">Distance</label>
+            <input
+              id="camera-distance"
+              className={styles.slider}
+              type="range"
+              min={10}
+              max={200}
+              value={distance}
+              disabled={disabled}
+              onChange={(event) => void moveCamera(Number(event.target.value), angle)}
+            />
+            <output className={styles.value} htmlFor="camera-distance">{distance} m</output>
+          </div>
+          <div className={styles.row}>
+            <button className={tool.secondary} type="button" disabled={disabled} onClick={() => void moveCamera(distance, angle)}>Preview Camera</button>
+            <button className={tool.secondary} type="button" disabled={disabled} onClick={() => void run({ type: 'exit-camera' }, 'Leaving debug camera...')}>Game Camera</button>
+            <label className={styles.toggle}>
+              <input
+                type="checkbox"
+                checked={preview.debugInfoVisible}
                 disabled={disabled}
-                onClick={() => moveCamera(preset.meters, angle)}
-              >
-                {preset.label} {preset.meters} m
-              </button>
-            ))}
-            <button className={tool.secondary} type="button" disabled={disabled} onClick={() => { setDistance(null); void run({ type: 'exit-camera' }, 'Leaving debug camera...') }}>Game Camera</button>
+                onChange={(event) => void run({ type: 'debug-info', visible: event.target.checked }, 'Updating debug camera info...')}
+              />
+              Debug camera info
+            </label>
           </div>
         </section>
 

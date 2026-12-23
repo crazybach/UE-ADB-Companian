@@ -33,6 +33,7 @@ node out/main/cli.js call <tool> key=value
 | Commands with long waits, or a CSV script | `schedule_save` with `maxRuns: 1` |
 | Repeat on an interval | `schedule_save` with `intervalSeconds` |
 | A saved palette button | `list_shortcuts`, then `run_shortcut` |
+| Check static meshes, LODs, bounds or collision | the `static-mesh-check` skill |
 | Anything else on the device | `adb_shell` |
 
 ## Background jobs

@@ -30,9 +30,12 @@ export function getBundledScriptsDir(): string {
   return path.join(getResourcesRoot(), 'autotestscripts')
 }
 
+export function getSkillsDir(): string {
+  return isPackaged() ? path.join(getResourcesRoot(), 'skills') : path.join(getAppRoot(), '.claude', 'skills')
+}
+
 export function getSkillDir(): string {
-  const packaged = path.join(getResourcesRoot(), 'skills', 'remote-auto-test')
-  return isPackaged() ? packaged : path.join(getAppRoot(), '.claude', 'skills', 'remote-auto-test')
+  return path.join(getSkillsDir(), 'remote-auto-test')
 }
 
 export function getSharedShortcutsDir(): string {
